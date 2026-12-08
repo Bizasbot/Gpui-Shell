@@ -322,6 +322,14 @@ impl LayoutProfiles {
     /// visibility. Only a new installation starts with the Minimal preset.
     pub fn from_saved(saved: &SavedState) -> Self {
         if let Some(mut profiles) = saved.presentation.clone() {
+            // Migration: the default right dock moved from Files to Dashboard.
+            // Keep an explicit non-default choice, but flip the old default so
+            // the new panel is visible on upgrade.
+            for p in [&mut profiles.minimal, &mut profiles.expanded] {
+                if p.dock == LayoutTool::Files {
+                    p.dock = LayoutTool::Dashboard;
+                }
+            }
             profiles.normalize();
             return profiles;
         }
