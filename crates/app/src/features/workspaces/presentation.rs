@@ -184,7 +184,7 @@ impl LayoutProfile {
             workspace_visible: expanded,
             tabs_sidebar_hidden: false,
             sidebar_visible: true,
-            dock: LayoutTool::Files,
+            dock: LayoutTool::Dashboard,
             tabs_width: width,
             files_width: width,
         }
