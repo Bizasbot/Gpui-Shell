@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 use gentle_core::commands::SlashCommand;
 use gentle_core::tools::TodoTask;
 use pi_rpc::desktop_rpc::{
-    Capabilities, CommandSource, DesktopEvent, SessionContext, SessionPendingQuestion,
-    SessionSection, SessionSections,
+    Capabilities, CommandSource, DesktopEvent, SessionActivity, SessionChanges, SessionContext,
+    SessionPendingQuestion, SessionReview, SessionSection, SessionSections,
 };
 
 /// The event that carries the sections that changed.
@@ -121,6 +121,28 @@ impl Sections {
     /// the feed has no number (no model yet).
     pub(in crate::features::session) fn context(&self) -> Option<Option<&SessionContext>> {
         self.current.as_ref()?.context.as_ref().map(Option::as_ref)
+    }
+
+    /// The dashboard's live reads (features::dashboard): every one is `None`
+    /// until the feed reported that section.
+    pub(in crate::features::session) fn changes(&self) -> Option<&SessionChanges> {
+        self.current
+            .as_ref()?
+            .changes
+            .as_ref()
+            .and_then(|c| c.as_ref())
+    }
+
+    pub(in crate::features::session) fn review_feed(&self) -> Option<&SessionReview> {
+        self.current
+            .as_ref()?
+            .review
+            .as_ref()
+            .and_then(|r| r.as_ref())
+    }
+
+    pub(in crate::features::session) fn feed_activity(&self) -> Option<&SessionActivity> {
+        self.current.as_ref()?.activity.as_ref()
     }
 
     /// The ODD phase label (`implementing…`), while the feed reports one.

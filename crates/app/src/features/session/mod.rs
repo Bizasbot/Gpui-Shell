@@ -17,6 +17,7 @@ use gentle_core::transcript::{NoticeLevel, Transcript};
 
 mod agents;
 mod agents_dock;
+mod dash;
 mod attachments;
 mod builtins;
 mod events;
