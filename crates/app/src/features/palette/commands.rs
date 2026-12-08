@@ -136,6 +136,12 @@ pub(super) fn screen_rows(
             PaletteAction::InstallGsd,
         ),
         row(
+            IconName::Copy,
+            "Copy installer",
+            "Copies this app's installer file to the clipboard to share it",
+            PaletteAction::CopyInstaller,
+        ),
+        row(
             IconName::Plus,
             "New session",
             &format!(
@@ -337,6 +343,12 @@ pub(super) fn screen_rows(
             "Git changes",
             "Show or hide Changes and Branches",
             PaletteAction::OpenGit,
+        ),
+        row(
+            IconName::LayoutDashboard,
+            "Dashboard",
+            "Show or hide the session dashboard panel (SESSION · HEADS-UP · ODD · RDD · AGENTS · TODO · FILES·CHANGES)",
+            PaletteAction::OpenDashboard,
         ),
         row(
             IconName::PanelRight,

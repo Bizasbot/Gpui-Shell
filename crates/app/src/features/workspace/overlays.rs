@@ -281,6 +281,7 @@ impl Workspace {
             PaletteAction::ToggleSidebar => self.request_sidebar(cx),
             PaletteAction::OpenFiles => self.select_right_tool(LayoutTool::Files, window, cx),
             PaletteAction::OpenGit => self.select_right_tool(LayoutTool::Git, window, cx),
+            PaletteAction::OpenDashboard => self.select_right_tool(LayoutTool::Dashboard, window, cx),
             PaletteAction::SetLayoutPreset(preset) => {
                 let mut profiles = self.presentation_snapshot(cx);
                 profiles.active = preset;

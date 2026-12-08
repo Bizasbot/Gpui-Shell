@@ -48,6 +48,8 @@ pub enum PaletteAction {
     Welcome,
     /// Put the `gsd` command on the user's PATH.
     InstallGsd,
+    /// Copy this app's own installer to the clipboard.
+    CopyInstaller,
     /// The folder explorer: pick a folder and open Gentle Shell there.
     OpenExplorer,
     Agents,
@@ -82,6 +84,8 @@ pub enum PaletteAction {
     ToggleSidebar,
     OpenFiles,
     OpenGit,
+    /// Show or hide the Dashboard panel (right sidebar, SESSION / HEADS-UP / ODD / RDD / AGENTS / TODO / Files·Changes).
+    OpenDashboard,
     SetLayoutPreset(LayoutPreset),
     /// Focus the active pane's composer (⌘L / Ctrl+Shift+L).
     FocusComposer,
