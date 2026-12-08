@@ -15,6 +15,7 @@ use gpui_kit::component::{h_flex, Icon, Sizable as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use crate::features::app_update;
 use crate::features::session::SessionView;
 use crate::shared::ui;
 
@@ -37,7 +38,6 @@ const ALL_CARDS: [&str; 7] = [
 ];
 
 /// One card's live row; cards are added by the data tasks (T2-T5).
-#[derive(Default)]
 pub struct DashboardDock {
     session: Option<WeakEntity<SessionView>>,
     _observe: Option<Subscription>,
@@ -47,9 +47,14 @@ pub struct DashboardDock {
     config_open: bool,
 }
 
-impl DashboardDock {
-    fn default_visible() -> HashSet<String> {
-        ALL_CARDS.iter().map(|t| t.to_string()).collect()
+impl Default for DashboardDock {
+    fn default() -> Self {
+        Self {
+            session: None,
+            _observe: None,
+            visible: ALL_CARDS.iter().map(|t| t.to_string()).collect(),
+            config_open: false,
+        }
     }
 }
 
@@ -155,10 +160,123 @@ impl Render for DashboardDock {
             )
             .child(div().flex_1().min_h_0().child(body))
             .children(config.into_iter())
+            .children(self.render_update(cx).into_iter())
     }
 }
 
 impl DashboardDock {
+    /// Small, quiet update row at the bottom of the panel. Only shows when
+    /// there is something to do (a release available, a failed download, a
+    /// download/install in progress).
+    fn render_update(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        use app_update::Status as US;
+        let status = app_update::status(cx).clone();
+        match &status {
+            US::Idle | US::UpToDate | US::Skipped(_) | US::Failed { release: None, .. } => None,
+            US::Checking => Some(
+                h_flex()
+                    .gap_2()
+                    .text_xs()
+                    .text_color(ui::muted())
+                    .px_2()
+                    .py_1()
+                    .child(Icon::new(IconName::Loader).xsmall().text_color(ui::accent()))
+                    .child("Checking for updates…")
+                    .into_any_element(),
+            ),
+            US::Available(release) | US::Failed { release: Some(release), .. } => {
+                let problem = match status {
+                    US::Failed { ref problem, .. } => Some(problem.clone()),
+                    _ => None,
+                };
+                Some(
+                    v_flex()
+                        .gap_1()
+                        .px_2()
+                        .py_1()
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .child(Icon::new(IconName::ArrowUp).xsmall().text_color(ui::accent()))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(ui::fg())
+                                        .child(format!("Gentle Shell {} is available", release.version)),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(ui::muted())
+                                        .child(format!("you have {}", app_update::CURRENT)),
+                                ),
+                        )
+                        .child(
+                            Button::new("dashboard-update-install")
+                                .ghost()
+                                .xsmall()
+                                .icon(Icon::new(IconName::ArrowDown))
+                                .label(if problem.is_some() { "Try again" } else { "Update" })
+                                .on_click(|_, _, cx| app_update::install(cx)),
+                        )
+                        .when_some(problem.clone(), |d, problem| {
+                            d.child(div().text_xs().text_color(ui::danger()).child(problem.message))
+                        })
+                        .into_any_element(),
+                )
+            }
+            US::Downloading { .. } | US::Installing { .. } => Some(
+                h_flex()
+                    .gap_2()
+                    .text_xs()
+                    .text_color(ui::muted())
+                    .px_2()
+                    .py_1()
+                    .child(Icon::new(IconName::Loader).xsmall().text_color(ui::accent()))
+                    .child(
+                        div().text_xs().text_color(ui::fg()).child(
+                            match status {
+                                US::Downloading { .. } => "Downloading update…",
+                                US::Installing { .. } => "Installing update…",
+                                _ => unreachable!(),
+                            }
+                        ),
+                    )
+                    .into_any_element(),
+            ),
+            US::Ready { release, .. } => Some(
+                v_flex()
+                    .gap_1()
+                    .px_2()
+                    .py_1()
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .items_center()
+                            .child(Icon::new(IconName::ArrowUp).xsmall().text_color(ui::accent()))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(ui::fg())
+                                    .child(format!("Update {} ready", release.version)),
+                            ),
+                    )
+                    .child(
+                        Button::new("dashboard-update-restart")
+                            .ghost()
+                            .xsmall()
+                            .label("Restart now")
+                            .on_click(|_, _, cx| app_update::restart(cx)),
+
+                    )
+                    .into_any_element(),
+            ),
+        }
+    }
+
     /// Card picker rendered at the bottom of the panel: one checkbox per
     /// card, reflecting `visible` (S4).
     fn render_config(&self) -> AnyElement {
