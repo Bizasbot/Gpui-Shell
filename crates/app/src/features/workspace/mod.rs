@@ -508,6 +508,12 @@ pub struct Workspace {
         Entity<crate::features::agents_dock::AgentsDock>,
         Subscription,
     )>,
+    /// The right sidebar shows the docked Dashboard panel.
+    sidebar_dashboard_active: bool,
+    sidebar_dashboard: Option<(
+        Entity<crate::features::dashboard::DashboardDock>,
+        Subscription,
+    )>,
     sidebar_history_active: bool,
     sidebar_history: Option<(PathBuf, Entity<crate::features::history::HistoryView>)>,
     sidebar_visible: bool,
@@ -701,6 +707,8 @@ impl Workspace {
             sidebar_memory: None,
             sidebar_agents_active: presentation.dock == LayoutTool::Agents,
             sidebar_agents: None,
+            sidebar_dashboard_active: presentation.dock == LayoutTool::Dashboard,
+            sidebar_dashboard: None,
             sidebar_history_active: presentation.dock == LayoutTool::History,
             sidebar_history: None,
             sidebar_visible: presentation.sidebar_visible,
@@ -906,6 +914,8 @@ impl Workspace {
             self.ensure_sidebar_history(self.root(), window, cx);
         } else if self.sidebar_agents_active {
             self.ensure_sidebar_agents(window, cx);
+        } else if self.sidebar_dashboard_active {
+            self.ensure_sidebar_dashboard(window, cx);
         }
         cx.notify();
     }

@@ -247,6 +247,7 @@ impl Workspace {
             PaletteAction::Setup => self.open_onboarding(None, window, cx),
             PaletteAction::Welcome => self.open_welcome(None, window, cx),
             PaletteAction::InstallGsd => self.install_gsd(window, cx),
+            PaletteAction::CopyInstaller => self.copy_installer(window, cx),
             PaletteAction::OpenExplorer => self.open_explorer(window, cx),
             PaletteAction::NewTab => self.on_new_tab(&NewTab, window, cx),
             PaletteAction::NewTerminalTab => self.on_new_terminal_tab(&NewTerminalTab, window, cx),
@@ -409,6 +410,46 @@ impl Workspace {
                 .background_executor()
                 .spawn(async move { crate::platform::gsd::install() })
                 .await;
+            let _ = cx.update(|window, cx| {
+                let note = match result {
+                    Ok(message) => Notification::success(message),
+                    Err(message) => Notification::error(message),
+                };
+                window.push_notification(note, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Palette → Copy installer: the installer file reaches the clipboard;
+    /// when the platform cannot put a file there, its path does instead.
+    fn copy_installer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |_, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { crate::features::installer::find() })
+                .await;
+            let result = match result {
+                Some(file) => match crate::features::installer::copy_file(&file) {
+                    Ok(()) => Ok(crate::features::installer::copied_message(&file)),
+                    Err(error) => {
+                        // `write_to_clipboard` cannot fail; the path is the
+                        // best this platform can share once the file write
+                        // did not work.
+                        let path = file.to_string_lossy().into_owned();
+                        let _ = cx.update(|_, cx| {
+                            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
+                                path.clone(),
+                            ));
+                        });
+                        Ok(format!("{error}; the path is on the clipboard: {path}"))
+                    }
+                },
+                None => Err(
+                    "No installer found next to the app or in its data folder. Run the packaging step first."
+                        .to_string(),
+                ),
+            };
             let _ = cx.update(|window, cx| {
                 let note = match result {
                     Ok(message) => Notification::success(message),

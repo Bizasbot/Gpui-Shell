@@ -214,6 +214,8 @@ pub struct SessionView {
     activity: state::TurnActivity,
     agents_panel: AgentsPanel,
     agents_dock: agents::AgentsDockState,
+    /// The docked Dashboard panel shows this session (S5 toggle).
+    dashboard_dock_open: bool,
     /// This session's live permission mode (Gentle Shell's `gentle:mode`
     /// status), and the default new sessions start in. Both follow Desktop
     /// RPC's `get_permission_mode` / `set_permission_mode` /
@@ -456,6 +458,7 @@ impl SessionView {
             activity: state::TurnActivity::default(),
             agents_panel: AgentsPanel::default(),
             agents_dock: agents::AgentsDockState::default(),
+            dashboard_dock_open: false,
             mode: None,
             default_mode: crate::shared::gentle_state::read_default_mode(
                 &pi_rpc::resolve_homes().config,

@@ -256,6 +256,10 @@ impl Render for Workspace {
             self.sidebar_agents_active && (files_sidebar.is_some() || floating_sidebar.is_some()),
             cx,
         );
+        self.sync_dashboard_dock(
+            self.sidebar_dashboard_active && (files_sidebar.is_some() || floating_sidebar.is_some()),
+            cx,
+        );
         let overlay_width = self.files_sidebar_width.min(floating_width);
         // Native web views would cover a screen or a dialog opened over
         // them, and swallow the pointer while a pane is dragged over them;

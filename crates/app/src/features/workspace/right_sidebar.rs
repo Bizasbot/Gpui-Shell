@@ -15,6 +15,8 @@ impl Workspace {
             LayoutTool::Engram
         } else if self.sidebar_agents_active {
             LayoutTool::Agents
+        } else if self.sidebar_dashboard_active {
+            LayoutTool::Dashboard
         } else if self
             .sidebar
             .as_ref()
@@ -41,6 +43,10 @@ impl Workspace {
             self.sidebar_agents
                 .as_ref()
                 .map(|(view, _)| view.clone().into())
+        } else if self.sidebar_dashboard_active {
+            self.sidebar_dashboard
+                .as_ref()
+                .map(|(view, _)| view.clone().into())
         } else {
             self.sidebar.clone().map(Into::into)
         }
@@ -60,6 +66,23 @@ impl Workspace {
         self.sidebar_memory = Some((view, subscription));
     }
 
+    pub(super) fn ensure_sidebar_dashboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sidebar_dashboard.is_some() {
+            return;
+        }
+        let view = cx.new(|_| crate::features::dashboard::DashboardDock::default());
+        let subscription = cx.subscribe_in(
+            &view,
+            window,
+            |this, _, _: &crate::features::dashboard::Close, _, cx| {
+                if this.sidebar_dashboard_active && this.sidebar_visible {
+                    this.toggle_sidebar(cx);
+                }
+            },
+        );
+        self.sidebar_dashboard = Some((view, subscription));
+    }
+
     pub(super) fn ensure_sidebar_agents(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.sidebar_agents.is_some() {
             return;
@@ -75,6 +98,17 @@ impl Workspace {
             },
         );
         self.sidebar_agents = Some((view, subscription));
+    }
+
+    /// Point the docked Dashboard panel at the shown tab's session while it
+    /// is on screen, and at none otherwise.
+    pub(super) fn sync_dashboard_dock(&mut self, shown: bool, cx: &mut Context<Self>) {
+        let Some((dock, _)) = self.sidebar_dashboard.as_ref() else {
+            return;
+        };
+        let dock = dock.clone();
+        let session = shown.then(|| self.tab_session(cx, |_| true)).flatten();
+        dock.update(cx, |dock, cx| dock.follow(session, cx));
     }
 
     /// Point the docked Agents panel at the shown tab's agent while it is on
@@ -189,6 +223,7 @@ impl Workspace {
         self.sidebar_history_active = true;
         self.sidebar_memory_active = false;
         self.sidebar_agents_active = false;
+        self.sidebar_dashboard_active = false;
         self.layout_profiles.current_mut().dock = LayoutTool::History;
         self.schedule_save(cx);
         if self.sidebar_visible {
@@ -208,6 +243,7 @@ impl Workspace {
         self.sidebar_history_active = false;
         self.sidebar_memory_active = false;
         self.sidebar_agents_active = false;
+        self.sidebar_dashboard_active = false;
         self.layout_profiles.current_mut().dock = LayoutTool::Git;
         self.files_sidebar_motion.requested_at = Some(std::time::Instant::now());
         if let Some(tree) = self.sidebar.clone() {
@@ -271,12 +307,15 @@ impl Workspace {
         self.sidebar_history_active = false;
         self.sidebar_memory_active = tool == LayoutTool::Engram;
         self.sidebar_agents_active = tool == LayoutTool::Agents;
+        self.sidebar_dashboard_active = tool == LayoutTool::Dashboard;
         self.layout_profiles.current_mut().dock = tool;
         self.schedule_save(cx);
         if self.sidebar_memory_active {
             self.ensure_sidebar_memory(window, cx);
         } else if self.sidebar_agents_active {
             self.ensure_sidebar_agents(window, cx);
+        } else if self.sidebar_dashboard_active {
+            self.ensure_sidebar_dashboard(window, cx);
         } else if let Some(tree) = self.sidebar.clone() {
             tree.update(cx, |tree, cx| {
                 tree.select_sidebar_tool(tool == LayoutTool::Git, window, cx);
@@ -434,12 +473,15 @@ impl Workspace {
             self.sidebar_memory_active = p.dock == LayoutTool::Engram;
             self.sidebar_history_active = p.dock == LayoutTool::History;
             self.sidebar_agents_active = p.dock == LayoutTool::Agents;
+            self.sidebar_dashboard_active = p.dock == LayoutTool::Dashboard;
             if self.sidebar_memory_active {
                 self.ensure_sidebar_memory(window, cx);
             } else if self.sidebar_agents_active {
                 self.ensure_sidebar_agents(window, cx);
             } else if self.sidebar_history_active {
                 self.ensure_sidebar_history(self.root(), window, cx);
+            } else if self.sidebar_dashboard_active {
+                self.ensure_sidebar_dashboard(window, cx);
             } else if let Some(tree) = self.sidebar.clone() {
                 tree.update(cx, |tree, cx| {
                     tree.select_sidebar_tool(p.dock == LayoutTool::Git, window, cx);

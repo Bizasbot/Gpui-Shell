@@ -915,6 +915,15 @@ impl SessionView {
         }
     }
 
+    /// The docked Dashboard panel started or stopped showing this session.
+    pub fn set_dashboard_dock(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.dashboard_dock_open == open {
+            return;
+        }
+        self.dashboard_dock_open = open;
+        cx.notify();
+    }
+
     /// The docked Agents panel started or stopped showing this session.
     pub fn set_agents_dock(&mut self, open: bool, cx: &mut Context<Self>) {
         if self.agents_dock.open == open {

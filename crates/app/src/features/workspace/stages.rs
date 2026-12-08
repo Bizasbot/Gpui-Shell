@@ -1192,6 +1192,8 @@ mod tests {
                     sidebar_memory: None,
                     sidebar_agents_active: false,
                     sidebar_agents: None,
+                    sidebar_dashboard_active: false,
+                    sidebar_dashboard: None,
                     sidebar_history_active: false,
                     sidebar_history: None,
                     sidebar_visible: false,

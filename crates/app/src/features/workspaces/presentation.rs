@@ -13,6 +13,7 @@ pub enum LayoutTool {
     History,
     Engram,
     Agents,
+    Dashboard,
     Docs,
     Devices,
     Usage,
@@ -24,12 +25,13 @@ pub enum LayoutTool {
 }
 
 impl LayoutTool {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Files,
         Self::Git,
         Self::History,
         Self::Engram,
         Self::Agents,
+        Self::Dashboard,
         Self::Docs,
         Self::Devices,
         Self::Usage,
@@ -46,6 +48,7 @@ impl LayoutTool {
             Self::History => "Git History",
             Self::Engram => "Engram",
             Self::Agents => "Agents",
+            Self::Dashboard => "Dashboard",
             Self::Docs => "Architecture Docs",
             Self::Devices => "Devices",
             Self::Usage => "Usage & Stats",
@@ -63,6 +66,7 @@ impl LayoutTool {
             Self::History => IconName::GitGraph,
             Self::Engram => IconName::Brain,
             Self::Agents => IconName::Users,
+            Self::Dashboard => IconName::LayoutDashboard,
             Self::Docs => IconName::BookOpen,
             Self::Devices => IconName::Smartphone,
             Self::Usage => IconName::Gauge,
@@ -77,6 +81,7 @@ impl LayoutTool {
         matches!(
             self,
             Self::Files | Self::Git | Self::History | Self::Engram | Self::Agents
+                | Self::Dashboard
         )
     }
 
@@ -532,6 +537,7 @@ mod tests {
                 LayoutTool::History,
                 LayoutTool::Engram,
                 LayoutTool::Agents,
+                LayoutTool::Dashboard,
             ]
         );
         let mut profiles = LayoutProfiles::default();
