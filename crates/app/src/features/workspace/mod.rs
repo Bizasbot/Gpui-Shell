@@ -513,6 +513,7 @@ pub struct Workspace {
     sidebar_dashboard: Option<(
         Entity<crate::features::dashboard::DashboardDock>,
         Subscription,
+        Subscription,
     )>,
     sidebar_history_active: bool,
     sidebar_history: Option<(PathBuf, Entity<crate::features::history::HistoryView>)>,
