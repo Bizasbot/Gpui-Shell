@@ -239,14 +239,14 @@ impl SessionView {
         };
         let context_label_clone = context_label.clone();
 
-        // SESSION card: cwd, project, model. Context only in the progress
-        // bar above, phase only in the ODD card: never twice.
+        // SESSION card: cwd, project, perfil activo. Context solo en la
+        // barra; phase solo en ODD: nunca dos veces.
         let mut session = vec![
             ("where".to_string(), cwd.clone()),
             ("project".to_string(), project.clone()),
         ];
-        if let Some(model) = self.models.current.as_ref() {
-            session.push(("model".to_string(), model.id.clone()));
+        if let Some(profile) = self.session_profile() {
+            session.push(("perfil".to_string(), profile.to_string()));
         }
         if !in_use {
             session.push(("estado".to_string(), "sin uso".to_string()));
