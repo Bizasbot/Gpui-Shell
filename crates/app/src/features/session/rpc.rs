@@ -346,7 +346,7 @@ impl SessionView {
     }
 
     /// The human approved the confirmation: resend with its token.
-    pub(super) fn confirm_review_mode(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn confirm_review_mode(&mut self, cx: &mut Context<Self>) {
         if self.desktop.review_confirm() {
             self.sync_review(cx);
         }
@@ -354,7 +354,7 @@ impl SessionView {
     }
 
     /// The human declined the confirmation: nothing is resent.
-    pub(super) fn dismiss_review_mode(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn dismiss_review_mode(&mut self, cx: &mut Context<Self>) {
         self.desktop.review_dismiss();
         cx.notify();
     }

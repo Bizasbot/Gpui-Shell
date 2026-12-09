@@ -787,7 +787,7 @@ impl SessionView {
 
     /// Whether the Agents window or the docked panel shows this session.
     fn agents_shown(&self) -> bool {
-        self.agents_panel.open || self.agents_dock.open
+        self.agents_panel.open || self.agents_dock.open || self.dashboard_dock_open
     }
 
     /// Tick running times once a second while the Agents window or the
@@ -801,11 +801,14 @@ impl SessionView {
                     .update(cx, |this, cx| {
                         let open = this.agents_shown();
                         if open
-                            && this
-                                .activity
-                                .agents
-                                .as_ref()
-                                .is_some_and(|a| a.tasks.iter().any(|t| t.summary.is_active()))
+                            && (this.helpers().iter().any(|h| h.is_active())
+                                || this
+                                    .activity
+                                    .agents
+                                    .as_ref()
+                                    .is_some_and(|a| {
+                                        a.tasks.iter().any(|t| t.summary.is_active())
+                                    }))
                         {
                             cx.notify();
                         }
@@ -921,6 +924,14 @@ impl SessionView {
             return;
         }
         self.dashboard_dock_open = open;
+        if open {
+            // Live helpers' steps and a fresh RDD state, like the Agents
+            // panel and the review chip do when they open.
+            self.run_agents_ticker(cx);
+            self.refresh_review_mode(cx);
+        } else if !self.agents_shown() {
+            self._agents_ticker = Task::ready(());
+        }
         cx.notify();
     }
 

@@ -105,11 +105,25 @@ impl Workspace {
             window,
             |this, _, _: &crate::features::dashboard::ToggleRdd, _window, cx| {
                 if let Some(session) = this.tab_session(cx, |_| true) {
-                    session.update(cx, |s, cx| {
-                        let enabled = s.dashboard_review_mode().unwrap_or(false);
-                        let scope = pi_rpc::desktop_rpc::ReviewScope::Clone;
-                        s.request_review_mode(!enabled, scope, cx);
-                    });
+                    session.update(cx, |s, cx| s.dashboard_review_request(cx));
+                }
+            },
+        );
+        let rdd_confirm_sub = cx.subscribe_in(
+            &view,
+            window,
+            |this, _, _: &crate::features::dashboard::ConfirmRdd, _window, cx| {
+                if let Some(session) = this.tab_session(cx, |_| true) {
+                    session.update(cx, |s, cx| s.confirm_review_mode(cx));
+                }
+            },
+        );
+        let rdd_dismiss_sub = cx.subscribe_in(
+            &view,
+            window,
+            |this, _, _: &crate::features::dashboard::DismissRdd, _window, cx| {
+                if let Some(session) = this.tab_session(cx, |_| true) {
+                    session.update(cx, |s, cx| s.dismiss_review_mode(cx));
                 }
             },
         );
@@ -123,7 +137,10 @@ impl Workspace {
                 }
             },
         );
-        self.sidebar_dashboard = Some((view, vec![card_sub, config_sub, rdd_sub, odd_sub]));
+        self.sidebar_dashboard = Some((
+            view,
+            vec![card_sub, config_sub, rdd_sub, rdd_confirm_sub, rdd_dismiss_sub, odd_sub],
+        ));
     }
 
     pub(super) fn ensure_sidebar_agents(&mut self, window: &mut Window, cx: &mut Context<Self>) {

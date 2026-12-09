@@ -3,10 +3,15 @@
 //! around this body. Styled after Gentleman-Terminal's rail: accent-colored
 //! title chips, one accent per card, mini progress bars for context and todo.
 
-use pi_rpc::desktop_rpc::SessionChangedFile;
+use pi_rpc::desktop_rpc::{
+    ReviewEffective, ReviewScope, ReviewSetting, ReviewSource, SessionChangedFile,
+};
 use std::collections::HashSet;
+use std::rc::Rc;
 
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::{
     div, FontWeight, Hsla, ParentElement as _, Styled,
 };
@@ -34,7 +39,12 @@ fn with_alpha(c: Hsla, a: f32) -> Hsla {
 impl SessionView {
     /// The docked panel's body: every card, in a fixed order; a card with
     /// nothing to say keeps one quiet row instead of disappearing.
-    pub(crate) fn render_dashboard_cards(&self, visible: &HashSet<String>) -> AnyElement {
+    pub(crate) fn render_dashboard_cards(
+        &self,
+        visible: &HashSet<String>,
+        collapsed: &HashSet<String>,
+        on_toggle: Rc<dyn Fn(&str, &mut Window, &mut App)>,
+    ) -> AnyElement {
         let mut root = v_flex().size_full().min_h_0().p_2().gap_2();
         if !self.dashboard_session_in_use() {
             root = root.child(
@@ -51,37 +61,55 @@ impl SessionView {
             .filter(|card| visible.contains(card.title))
         {
             let accent = card.accent;
-            root = root.child(
-                v_flex()
-                    .px_2()
-                    .py_1p5()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(with_alpha(accent, 0.35))
-                    .bg(with_alpha(accent, 0.06))
-                    .gap_1()
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .w(rems(10. / 16.))
-                                    .h(rems(10. / 16.))
-                                    .bg(accent),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(ui::fg())
-                                    .child(card.title),
-                            ),
-                    ),
-            );
+            let title = card.title;
+            let is_collapsed = collapsed.contains(title);
+            let on_toggle = on_toggle.clone();
+            let mut card_el = v_flex()
+                .px_2()
+                .py_1p5()
+                .rounded_md()
+                .border_1()
+                .border_color(with_alpha(accent, 0.35))
+                .bg(with_alpha(accent, 0.06))
+                .gap_1()
+                .child(
+                    h_flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            div()
+                                .w(rems(10. / 16.))
+                                .h(rems(10. / 16.))
+                                .bg(accent),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(ui::fg())
+                                .child(title),
+                        )
+                        .child(div().flex_1())
+                        .child(
+                            Button::new(SharedString::from(format!("dash-expand-{title}")))
+                                .ghost()
+                                .xsmall()
+                                .icon(Icon::new(if is_collapsed {
+                                    IconName::ChevronRight
+                                } else {
+                                    IconName::ChevronDown
+                                }))
+                                .tooltip(if is_collapsed {
+                                    "Expand card"
+                                } else {
+                                    "Collapse card"
+                                })
+                                .on_click(move |_, window, cx| on_toggle(title, window, cx)),
+                        ),
+                );
             if let Some((pct, label)) = &card.progress {
                 let fill_px = pct.clamp(0., 100.) * 0.6;
-                root = root.child(
+                card_el = card_el.child(
                     v_flex()
                         .gap_0p5()
                         .child(
@@ -123,11 +151,14 @@ impl SessionView {
                         .into_any_element(),
                 );
             }
-            root = root.children(
-                card.rows
-                    .into_iter()
-                    .map(|(label, value)| render_card_row(label, value)),
-            );
+            if !is_collapsed {
+                card_el = card_el.children(
+                    card.rows
+                        .into_iter()
+                        .map(|(label, value)| render_card_row(label, value)),
+                );
+            }
+            root = root.child(card_el);
         }
         root.into_any_element()
     }
@@ -139,6 +170,36 @@ impl SessionView {
 
     pub(crate) fn dashboard_review_supported(&self) -> bool {
         self.desktop.review().mode().is_some()
+    }
+
+    pub(crate) fn dashboard_review_changing(&self) -> bool {
+        self.desktop.review().changing()
+    }
+
+    /// `(enabled, title, message)` of the confirmation the peer is waiting
+    /// on, so the panel can answer it in place.
+    pub(crate) fn dashboard_review_confirmation(&self) -> Option<(bool, String, String)> {
+        self.desktop
+            .review()
+            .confirmation()
+            .map(|c| (c.enabled, c.title.clone(), c.message.clone()))
+    }
+
+    /// Flip RDD in the scope that actually decides the effective state: a
+    /// machine-wide (Global) setting wins over the clone's, so turning
+    /// "off" only the clone would leave RDD on. Mirrors the review chip's
+    /// rows in `view/review.rs` (`clone_target` / `global_target`).
+    pub(crate) fn dashboard_review_request(&mut self, cx: &mut Context<Self>) {
+        let Some(mode) = self.desktop.review().mode().copied() else {
+            return;
+        };
+        let on = mode.effective == ReviewEffective::Enabled;
+        let (target, scope) = if mode.source == ReviewSource::Global {
+            (mode.scopes.global != ReviewSetting::Enabled, ReviewScope::Global)
+        } else {
+            (!on, ReviewScope::Clone)
+        };
+        self.request_review_mode(target, scope, cx);
     }
 
     pub(crate) fn dashboard_session_in_use(&self) -> bool {
@@ -178,17 +239,14 @@ impl SessionView {
         };
         let context_label_clone = context_label.clone();
 
-        // SESSION card: cwd, project, context, model, phase.
+        // SESSION card: cwd, project, model. Context only in the progress
+        // bar above, phase only in the ODD card: never twice.
         let mut session = vec![
             ("where".to_string(), cwd.clone()),
             ("project".to_string(), project.clone()),
-            ("context".to_string(), context_label),
         ];
         if let Some(model) = self.models.current.as_ref() {
             session.push(("model".to_string(), model.id.clone()));
-        }
-        if let Some(phase) = sections.phase_label() {
-            session.push(("phase".to_string(), phase.to_string()));
         }
         if !in_use {
             session.push(("estado".to_string(), "sin uso".to_string()));
@@ -250,9 +308,37 @@ impl SessionView {
             ),
         ];
 
-        // AGENTS card: the helpers tally.
+        // AGENTS card: tally plus one row per working helper, so active
+        // subagents are visible here, not only in the Agents panel.
         let tally = self.agents_tally();
-        let agents = vec![("helpers".into(), tally.summary())];
+        let mut agents = vec![("helpers".into(), tally.summary())];
+        let helpers = self.helpers();
+        let active_helpers: Vec<_> = helpers.iter().filter(|h| h.is_active()).collect();
+        for helper in active_helpers.iter().take(6) {
+            let name = helper
+                .label()
+                .map(|l| l.to_string())
+                .unwrap_or_else(|| helper.agent().to_string());
+            let step = helper.last_step().unwrap_or_default();
+            let value = if step.is_empty() {
+                helper.status().to_string()
+            } else {
+                format!("{} · {}", helper.status(), step)
+            };
+            agents.push((name, value));
+        }
+        if active_helpers.len() > 6 {
+            agents.push((
+                "…".into(),
+                format!("+{} más en curso", active_helpers.len() - 6),
+            ));
+        }
+        if let Some(a) = activity
+            && a.agents > 0
+            && tally.active == 0
+        {
+            agents.push(("feed".into(), format!("{} en curso", a.agents)));
+        }
 
         // TODO card: progress bar + live task list.
         let todo_items: Vec<(String, String)> = if in_use {
@@ -271,8 +357,7 @@ impl SessionView {
             let pct = (done_count as f64 / total_count as f64) * 100.0;
             let label = format!("{}% · {}/{}", pct.round() as i64, done_count, total_count);
             let label_clone = label.clone();
-            let mut all = vec![("progreso".into(), label)];
-            all.extend(todo_items.clone());
+            let all = todo_items.clone();
             DashCard {
                 title: "TODO",
                 accent: card_accent("TODO"),

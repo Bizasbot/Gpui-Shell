@@ -28,6 +28,10 @@ pub struct ConfigToggle;
 pub struct CardToggle(pub String);
 /// Toggle review-driven development (RDD) on/off.
 pub struct ToggleRdd;
+/// Confirm the pending RDD change the server asked about.
+pub struct ConfirmRdd;
+/// Decline the pending RDD change.
+pub struct DismissRdd;
 /// Toggle ODD display on/off.
 pub struct ToggleOdd;
 
@@ -52,6 +56,8 @@ pub struct DashboardDock {
     config_open: bool,
     /// ODD card enabled.
     odd_enabled: bool,
+    /// Cards folded to their header + progress, rows hidden.
+    collapsed: HashSet<String>,
 }
 
 impl Default for DashboardDock {
@@ -62,6 +68,7 @@ impl Default for DashboardDock {
             visible: ALL_CARDS.iter().map(|t| t.to_string()).collect(),
             config_open: false,
             odd_enabled: true,
+            collapsed: ["TODO".to_string()].into_iter().collect(),
         }
     }
 }
@@ -70,6 +77,8 @@ impl EventEmitter<Close> for DashboardDock {}
 impl EventEmitter<ConfigToggle> for DashboardDock {}
 impl EventEmitter<CardToggle> for DashboardDock {}
 impl EventEmitter<ToggleRdd> for DashboardDock {}
+impl EventEmitter<ConfirmRdd> for DashboardDock {}
+impl EventEmitter<DismissRdd> for DashboardDock {}
 impl EventEmitter<ToggleOdd> for DashboardDock {}
 
 impl DashboardDock {
@@ -119,6 +128,16 @@ impl DashboardDock {
     pub fn odd_enabled(&self) -> bool {
         self.odd_enabled
     }
+
+    /// Fold or unfold one card's rows.
+    pub fn toggle_card_expand(&mut self, title: &str, cx: &mut Context<Self>) {
+        if self.collapsed.contains(title) {
+            self.collapsed.remove(title);
+        } else {
+            self.collapsed.insert(title.to_string());
+        }
+        cx.notify();
+    }
 }
 
 impl Render for DashboardDock {
@@ -130,15 +149,27 @@ impl Render for DashboardDock {
             visible.remove("ODD");
         }
         let visible = &visible;
-        let (rdd_on, rdd_supported) = session
+        let (rdd_on, rdd_supported, rdd_changing, rdd_confirmation) = session
             .as_ref()
             .map(|s| {
                 let s = s.read(cx);
-                (s.dashboard_review_mode(), s.dashboard_review_supported())
+                (
+                    s.dashboard_review_mode(),
+                    s.dashboard_review_supported(),
+                    s.dashboard_review_changing(),
+                    s.dashboard_review_confirmation(),
+                )
             })
-            .unwrap_or((None, false));
+            .unwrap_or((None, false, false, None));
+        let weak = cx.entity().downgrade();
+        let on_toggle = std::rc::Rc::new(move |title: &str, _: &mut Window, cx: &mut App| {
+            let _ = weak.update(cx, |dock, cx| dock.toggle_card_expand(title, cx));
+        });
+        let collapsed = &self.collapsed;
         let body = match session.as_ref() {
-            Some(session) => session.read(cx).render_dashboard_cards(visible),
+            Some(session) => {
+                session.read(cx).render_dashboard_cards(visible, collapsed, on_toggle)
+            }
             None => v_flex()
                 .p_2()
                 .text_xs()
@@ -152,10 +183,14 @@ impl Render for DashboardDock {
             None
         };
         let odd_on = self.odd_enabled;
-        let rdd_label = match rdd_on {
-            Some(true) => "RDD: ON",
-            Some(false) => "RDD: OFF",
-            None => "RDD: —",
+        let rdd_label = if rdd_changing {
+            "RDD: …"
+        } else {
+            match rdd_on {
+                Some(true) => "RDD: ON",
+                Some(false) => "RDD: OFF",
+                None => "RDD: —",
+            }
         };
         let odd_label = if odd_on { "ODD: ON" } else { "ODD: OFF" };
         v_flex()
@@ -214,10 +249,52 @@ impl Render for DashboardDock {
                             .xsmall()
                             .label(rdd_label)
                             .tooltip("Activar/desactivar RDD (review mode)")
-                            .when(!rdd_supported, |b| b.disabled(true))
+                            .when(!rdd_supported || rdd_changing, |b| b.disabled(true))
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(ToggleRdd))),
                     ),
             )
+            .when_some(rdd_confirmation.clone(), |root, (enabled, title, message)| {
+                root.child(
+                    v_flex()
+                        .px_2()
+                        .py_1()
+                        .gap_1()
+                        .text_xs()
+                        .child(
+                            div()
+                                .text_color(ui::fg())
+                                .child(if title.is_empty() {
+                                    if enabled {
+                                        "Activar RDD".to_string()
+                                    } else {
+                                        "Desactivar RDD".to_string()
+                                    }
+                                } else {
+                                    title
+                                }),
+                        )
+                        .when(!message.is_empty(), |d| {
+                            d.child(div().text_color(ui::muted()).child(message))
+                        })
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .child(
+                                    Button::new("dashboard-rdd-confirm")
+                                        .xsmall()
+                                        .label("Confirmar")
+                                        .on_click(cx.listener(|_, _, _, cx| cx.emit(ConfirmRdd))),
+                                )
+                                .child(
+                                    Button::new("dashboard-rdd-dismiss")
+                                        .ghost()
+                                        .xsmall()
+                                        .label("Descartar")
+                                        .on_click(cx.listener(|_, _, _, cx| cx.emit(DismissRdd))),
+                                ),
+                        ),
+                )
+            })
             .child(div().flex_1().min_h_0().child(body))
             .children(config.into_iter())
             .children(self.render_update(cx).into_iter())
