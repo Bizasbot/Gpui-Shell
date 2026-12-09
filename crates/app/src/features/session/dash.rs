@@ -36,6 +36,16 @@ impl SessionView {
     /// nothing to say keeps one quiet row instead of disappearing.
     pub(crate) fn render_dashboard_cards(&self, visible: &HashSet<String>) -> AnyElement {
         let mut root = v_flex().size_full().min_h_0().p_2().gap_2();
+        if !self.dashboard_session_in_use() {
+            root = root.child(
+                div()
+                    .px_2()
+                    .py_2()
+                    .text_xs()
+                    .text_color(ui::muted())
+                    .child("sin actividad — abrí o usá una sesión para ver datos en vivo"),
+            );
+        }
         for card in self.dashboard_cards()
             .into_iter()
             .filter(|card| visible.contains(card.title))
@@ -122,8 +132,27 @@ impl SessionView {
         root.into_any_element()
     }
 
+    pub(crate) fn dashboard_review_mode(&self) -> Option<bool> {
+        let mode = self.desktop.review().mode()?;
+        Some(matches!(mode.effective, pi_rpc::desktop_rpc::ReviewEffective::Enabled))
+    }
+
+    pub(crate) fn dashboard_review_supported(&self) -> bool {
+        self.desktop.review().mode().is_some()
+    }
+
+    pub(crate) fn dashboard_session_in_use(&self) -> bool {
+        self.is_running()
+            || self.needs_you()
+            || self.desktop.sections().feed_activity().is_some()
+            || self.desktop.sections().todo().is_some()
+            || self.desktop.sections().changes().is_some()
+            || self.desktop.sections().context().is_some()
+    }
+
     /// Every card from the session's live reads.
     fn dashboard_cards(&self) -> Vec<DashCard> {
+        let in_use = self.dashboard_session_in_use();
         let cwd = self.cwd().display().to_string();
         let project = self
             .cwd()
@@ -161,57 +190,81 @@ impl SessionView {
         if let Some(phase) = sections.phase_label() {
             session.push(("phase".to_string(), phase.to_string()));
         }
+        if !in_use {
+            session.push(("estado".to_string(), "sin uso".to_string()));
+        }
 
         // HEADS-UP card: what needs attention right now.
         let mut heads_up: Vec<(String, String)> = Vec::new();
-        if let Some(a) = activity {
-            if a.blocked_label.is_some() {
-                heads_up.push(("blocked".into(), a.blocked_label.clone().unwrap_or_default()));
-            } else if !a.label.is_empty() {
-                heads_up.push(("activity".into(), a.label.clone()));
+        if in_use {
+            if let Some(a) = activity {
+                if a.blocked_label.is_some() {
+                    heads_up.push(("blocked".into(), a.blocked_label.clone().unwrap_or_default()));
+                } else if !a.label.is_empty() {
+                    heads_up.push(("activity".into(), a.label.clone()));
+                }
             }
         }
         if heads_up.is_empty() {
-            heads_up.push(("—".into(), "sin avisos".into()));
+            heads_up.push(("—".into(), if in_use { "sin avisos".into() } else { "sin uso".into() }));
         }
 
         // ODD card: the current phase from the session feed.
-        let odd = vec![
-            (
-                "phase".into(),
-                sections
-                    .phase_label()
-                    .map(|s| s.to_string())
-                    .unwrap_or_else(|| "espera".into()),
-            ),
-            (
-                "odd".into(),
-                activity
-                    .map(|a| a.label.clone())
-                    .unwrap_or_else(|| "sin actividad reportada".into()),
-            ),
-        ];
+        let odd = if in_use {
+            vec![
+                (
+                    "phase".into(),
+                    sections
+                        .phase_label()
+                        .map(|s| s.to_string())
+                        .unwrap_or_else(|| "espera".into()),
+                ),
+                (
+                    "odd".into(),
+                    activity
+                        .map(|a| a.label.clone())
+                        .unwrap_or_else(|| "sin actividad reportada".into()),
+                ),
+            ]
+        } else {
+            vec![("—".into(), "sin uso".into())]
+        };
 
         // RDD card: the review-mode watch state reported by the peer.
-        let rdd = vec![(
-            "review".into(),
-            sections
-                .review_feed()
-                .map(|r| r.label.clone())
-                .unwrap_or_else(|| "sin reseña".into()),
-        )];
+        let rdd_enabled = self.dashboard_review_mode();
+        let rdd = vec![
+            (
+                "review".into(),
+                sections
+                    .review_feed()
+                    .map(|r| r.label.clone())
+                    .unwrap_or_else(|| "sin reseña".into()),
+            ),
+            (
+                "estado".into(),
+                match rdd_enabled {
+                    Some(true) => "activado".into(),
+                    Some(false) => "desactivado".into(),
+                    None => "no disponible".into(),
+                },
+            ),
+        ];
 
         // AGENTS card: the helpers tally.
         let tally = self.agents_tally();
         let agents = vec![("helpers".into(), tally.summary())];
 
         // TODO card: progress bar + live task list.
-        let todo_items: Vec<(String, String)> = sections
-            .todo()
-            .into_iter()
-            .flatten()
-            .map(|task| (task.status.clone(), task.title.clone()))
-            .collect();
+        let todo_items: Vec<(String, String)> = if in_use {
+            sections
+                .todo()
+                .into_iter()
+                .flatten()
+                .map(|task| (task.status.clone(), task.title.clone()))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let done_count = todo_items.iter().filter(|(s, _)| s == "done").count();
         let total_count = todo_items.len();
         let todo_card = if total_count > 0 {
@@ -231,34 +284,32 @@ impl SessionView {
                 title: "TODO",
                 accent: card_accent("TODO"),
                 progress: None,
-                rows: vec![("—".into(), "sin tareas".into())],
+                rows: vec![("—".into(), if in_use { "sin tareas".into() } else { "sin uso".into() })],
             }
         };
 
         // Files·Changes card: the session's changed files.
-        let changes = match sections.changes() {
-            Some(changes) => {
-                let summary = &changes.summary;
-                let mut rows = vec![(
-                    "total".into(),
-                    format!(
-                        "{} files · +{} -{}",
-                        summary.files, summary.added, summary.deleted
-                    ),
-                )];
-                rows.extend(
-                    changes
-                        .files
-                        .iter()
-                        .take(8)
-                        .map(changed_row),
-                );
-                if changes.truncated {
-                    rows.push(("…".into(), "lista truncada".into()));
+        let changes = if in_use {
+            match sections.changes() {
+                Some(changes) => {
+                    let summary = &changes.summary;
+                    let mut rows = vec![(
+                        "total".into(),
+                        format!(
+                            "{} files · +{} -{}",
+                            summary.files, summary.added, summary.deleted
+                        ),
+                    )];
+                    rows.extend(changes.files.iter().take(8).map(changed_row));
+                    if changes.truncated {
+                        rows.push(("…".into(), "lista truncada".into()));
+                    }
+                    rows
                 }
-                rows
+                None => vec![("total".into(), "sin cambios leídos".into())],
             }
-            None => vec![("total".into(), "sin cambios leídos".into())],
+        } else {
+            vec![("—".into(), "sin uso".into())]
         };
 
         vec![

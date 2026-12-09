@@ -13,6 +13,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::{h_flex, Icon, Sizable as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::component::Disableable as _;
 use gpui_kit::*;
 
 use crate::features::app_update;
@@ -25,6 +26,10 @@ pub struct Close;
 pub struct ConfigToggle;
 /// Toggle visibility of the card titled `0`.
 pub struct CardToggle(pub String);
+/// Toggle review-driven development (RDD) on/off.
+pub struct ToggleRdd;
+/// Toggle ODD display on/off.
+pub struct ToggleOdd;
 
 /// Cards the dashboard can show, in order.
 const ALL_CARDS: [&str; 7] = [
@@ -45,6 +50,8 @@ pub struct DashboardDock {
     visible: HashSet<String>,
     /// The card picker is open.
     config_open: bool,
+    /// ODD card enabled.
+    odd_enabled: bool,
 }
 
 impl Default for DashboardDock {
@@ -54,6 +61,7 @@ impl Default for DashboardDock {
             _observe: None,
             visible: ALL_CARDS.iter().map(|t| t.to_string()).collect(),
             config_open: false,
+            odd_enabled: true,
         }
     }
 }
@@ -61,6 +69,8 @@ impl Default for DashboardDock {
 impl EventEmitter<Close> for DashboardDock {}
 impl EventEmitter<ConfigToggle> for DashboardDock {}
 impl EventEmitter<CardToggle> for DashboardDock {}
+impl EventEmitter<ToggleRdd> for DashboardDock {}
+impl EventEmitter<ToggleOdd> for DashboardDock {}
 
 impl DashboardDock {
     /// Show `session`'s dashboard; none while the shown tab has no agent or
@@ -100,14 +110,34 @@ impl DashboardDock {
         self.config_open = !self.config_open;
         cx.notify();
     }
+
+    pub fn toggle_odd(&mut self, cx: &mut Context<Self>) {
+        self.odd_enabled = !self.odd_enabled;
+        cx.notify();
+    }
+
+    pub fn odd_enabled(&self) -> bool {
+        self.odd_enabled
+    }
 }
 
 impl Render for DashboardDock {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::shared::diagnostics::render("DashboardDock");
         let session = self.session.as_ref().and_then(WeakEntity::upgrade);
-        let visible = &self.visible;
-        let body = match session {
+        let mut visible = self.visible.clone();
+        if !self.odd_enabled {
+            visible.remove("ODD");
+        }
+        let visible = &visible;
+        let (rdd_on, rdd_supported) = session
+            .as_ref()
+            .map(|s| {
+                let s = s.read(cx);
+                (s.dashboard_review_mode(), s.dashboard_review_supported())
+            })
+            .unwrap_or((None, false));
+        let body = match session.as_ref() {
             Some(session) => session.read(cx).render_dashboard_cards(visible),
             None => v_flex()
                 .p_2()
@@ -121,6 +151,13 @@ impl Render for DashboardDock {
         } else {
             None
         };
+        let odd_on = self.odd_enabled;
+        let rdd_label = match rdd_on {
+            Some(true) => "RDD: ON",
+            Some(false) => "RDD: OFF",
+            None => "RDD: —",
+        };
+        let odd_label = if odd_on { "ODD: ON" } else { "ODD: OFF" };
         v_flex()
             .id("dashboard-scroll")
             .size_full()
@@ -156,6 +193,29 @@ impl Render for DashboardDock {
                             .icon(Icon::new(IconName::X))
                             .tooltip("Hide panel")
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(Close))),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .px_2()
+                    .pb_1()
+                    .gap_2()
+                    .child(
+                        Button::new("dashboard-odd-toggle")
+                            .ghost()
+                            .xsmall()
+                            .label(odd_label)
+                            .tooltip("Activar/desactivar ODD")
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(ToggleOdd))),
+                    )
+                    .child(
+                        Button::new("dashboard-rdd-toggle")
+                            .ghost()
+                            .xsmall()
+                            .label(rdd_label)
+                            .tooltip("Activar/desactivar RDD (review mode)")
+                            .when(!rdd_supported, |b| b.disabled(true))
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(ToggleRdd))),
                     ),
             )
             .child(div().flex_1().min_h_0().child(body))

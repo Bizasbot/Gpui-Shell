@@ -46,7 +46,7 @@ impl Workspace {
         } else if self.sidebar_dashboard_active {
             self.sidebar_dashboard
                 .as_ref()
-                .map(|(view, _, _)| view.clone().into())
+                .map(|(view, _)| view.clone().into())
         } else {
             self.sidebar.clone().map(Into::into)
         }
@@ -84,7 +84,7 @@ impl Workspace {
             &view,
             window,
             |this, _, event: &crate::features::dashboard::CardToggle, _, cx| {
-                if let Some((dock, _, _)) = this.sidebar_dashboard.as_ref() {
+                if let Some((dock, _)) = this.sidebar_dashboard.as_ref() {
                     let dock = dock.clone();
                     dock.update(cx, |dock, cx| dock.toggle_card(&event.0, cx));
                 }
@@ -94,13 +94,36 @@ impl Workspace {
             &view,
             window,
             |this, _, _: &crate::features::dashboard::ConfigToggle, _, cx| {
-                if let Some((dock, _, _)) = this.sidebar_dashboard.as_ref() {
+                if let Some((dock, _)) = this.sidebar_dashboard.as_ref() {
                     let dock = dock.clone();
                     dock.update(cx, |dock, cx| dock.toggle_config(cx));
                 }
             },
         );
-        self.sidebar_dashboard = Some((view, card_sub, config_sub));
+        let rdd_sub = cx.subscribe_in(
+            &view,
+            window,
+            |this, _, _: &crate::features::dashboard::ToggleRdd, _window, cx| {
+                if let Some(session) = this.tab_session(cx, |_| true) {
+                    session.update(cx, |s, cx| {
+                        let enabled = s.dashboard_review_mode().unwrap_or(false);
+                        let scope = pi_rpc::desktop_rpc::ReviewScope::Clone;
+                        s.request_review_mode(!enabled, scope, cx);
+                    });
+                }
+            },
+        );
+        let odd_sub = cx.subscribe_in(
+            &view,
+            window,
+            |this, _, _: &crate::features::dashboard::ToggleOdd, _, cx| {
+                if let Some((dock, _)) = this.sidebar_dashboard.as_ref() {
+                    let dock = dock.clone();
+                    dock.update(cx, |dock, cx| dock.toggle_odd(cx));
+                }
+            },
+        );
+        self.sidebar_dashboard = Some((view, vec![card_sub, config_sub, rdd_sub, odd_sub]));
     }
 
     pub(super) fn ensure_sidebar_agents(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -123,7 +146,7 @@ impl Workspace {
     /// Point the docked Dashboard panel at the shown tab's session while it
     /// is on screen, and at none otherwise.
     pub(super) fn sync_dashboard_dock(&mut self, shown: bool, cx: &mut Context<Self>) {
-        let Some((dock, _, _)) = self.sidebar_dashboard.as_ref() else {
+        let Some((dock, _)) = self.sidebar_dashboard.as_ref() else {
             return;
         };
         let dock = dock.clone();

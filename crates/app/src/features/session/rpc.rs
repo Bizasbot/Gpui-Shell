@@ -333,7 +333,7 @@ impl SessionView {
 
     /// Ask Gentle Shell to turn reviews on or off for `scope`. Nothing is
     /// written yet: it answers the confirmation the human sees first.
-    pub(super) fn request_review_mode(
+    pub(crate) fn request_review_mode(
         &mut self,
         enabled: bool,
         scope: ReviewScope,

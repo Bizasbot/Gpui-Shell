@@ -512,8 +512,7 @@ pub struct Workspace {
     sidebar_dashboard_active: bool,
     sidebar_dashboard: Option<(
         Entity<crate::features::dashboard::DashboardDock>,
-        Subscription,
-        Subscription,
+        Vec<Subscription>,
     )>,
     sidebar_history_active: bool,
     sidebar_history: Option<(PathBuf, Entity<crate::features::history::HistoryView>)>,
@@ -836,6 +835,11 @@ impl Workspace {
                 });
             })
             .detach();
+        }
+        // If the saved dock is Dashboard, mount the docked view now so the
+        // panel shows on first open without waiting for a user click.
+        if this.sidebar_dashboard_active {
+            this.ensure_sidebar_dashboard(window, cx);
         }
         this
     }
