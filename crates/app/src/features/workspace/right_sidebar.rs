@@ -71,7 +71,7 @@ impl Workspace {
             return;
         }
         let view = cx.new(|_| crate::features::dashboard::DashboardDock::default());
-        let close_sub = cx.subscribe_in(
+        let _ = cx.subscribe_in(
             &view,
             window,
             |this, _, _: &crate::features::dashboard::Close, _, cx| {
