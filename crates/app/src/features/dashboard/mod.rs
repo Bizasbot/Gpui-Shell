@@ -6,7 +6,9 @@
 //! Configurable: the gear button opens a card picker; each choice takes
 //! effect live. Events are handled by the workspace (`ensure_sidebar_dashboard`).
 
+pub mod badge;
 pub mod files_card;
+pub mod hero;
 pub mod live;
 pub mod panels;
 pub mod rdd_layers;
@@ -92,6 +94,10 @@ pub struct DashboardDock {
     rows: OpenRows,
     /// What each panel remembers; see [`panels`].
     panels: Panels,
+    /// The banner on top, created with the first frame.
+    hero: Option<Entity<hero::HeroView>>,
+    /// Which build this is, for the version badge.
+    build: gentle_core::build_info::BuildInfo,
 }
 
 impl Default for DashboardDock {
@@ -111,6 +117,8 @@ impl Default for DashboardDock {
             rdd_layers_open: false,
             rows: OpenRows::default(),
             panels: Panels::default(),
+            hero: None,
+            build: gentle_core::build_info::BuildInfo::current(),
         }
     }
 }
@@ -423,10 +431,20 @@ impl Render for DashboardDock {
             }
         };
         let odd_label = if odd_on { "ODD: activo" } else { "ODD: inactivo" };
+        let working = session
+            .as_ref()
+            .is_some_and(|s| s.read(cx).is_running() || s.read(cx).needs_you());
+        let has_session = session.is_some();
+        let hero = self
+            .hero
+            .get_or_insert_with(|| cx.new(|_| hero::HeroView::new()))
+            .clone();
+        hero.update(cx, |hero, cx| hero.set_state(has_session, working, cx));
         v_flex()
             .id("dashboard-scroll")
             .size_full()
             .overflow_y_scroll()
+            .child(hero)
             .child(
                 div()
                     .flex()
@@ -523,6 +541,7 @@ impl Render for DashboardDock {
             .child(div().flex_1().min_h_0().child(body))
             .children(config)
             .children(self.render_update(cx))
+            .child(badge::render(&self.build))
     }
 }
 
