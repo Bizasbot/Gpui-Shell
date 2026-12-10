@@ -34,6 +34,9 @@ pub struct RailUi {
     pub rdd_layers: Option<AnyElement>,
     /// ODD is turned on; off, its card only says so.
     pub odd_on: bool,
+    /// The TODO list shows every row instead of a window.
+    pub todo_expanded: bool,
+    pub on_todo: rail_card::OnAction,
 }
 
 impl RailUi {

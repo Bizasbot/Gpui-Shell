@@ -17,6 +17,7 @@ use gentle_core::rail_data::fmt_tokens;
 use super::SessionView;
 use crate::features::dashboard::panels::Row;
 use crate::features::dashboard::rail_card;
+use crate::features::dashboard::todo_window;
 use crate::features::dashboard::rdd_layers::{Layer, layers};
 use crate::features::dashboard::rail_ui::{self, RailUi};
 use crate::features::dashboard::rail_source::RailData;
@@ -351,13 +352,22 @@ impl SessionView {
             let pct = (done_count as f64 / total_count as f64) * 100.0;
             let label = format!("{}% · {}/{}", pct.round() as i64, done_count, total_count);
             let label_clone = label.clone();
-            let all = todo_items.clone();
+            let list = todo_items
+                .into_iter()
+                .map(|(status, title)| rail_card::text_row(status, title))
+                .collect();
+            let accent = card_accent("TODO");
             DashCard {
                 title: "TODO",
-                accent: card_accent("TODO"),
+                accent,
                 progress: Some((pct, label_clone)),
-                rows: all,
-                custom: Vec::new(),
+                rows: Vec::new(),
+                custom: vec![todo_window::render(
+                    list,
+                    rail_ui.todo_expanded,
+                    accent,
+                    rail_ui.on_todo.clone(),
+                )],
             }
         } else {
             DashCard {

@@ -9,6 +9,7 @@
 pub mod panels;
 pub mod rdd_layers;
 pub mod switches;
+pub mod todo_window;
 pub mod rail_card;
 pub mod rail_source;
 pub mod rail_ui;
@@ -77,6 +78,8 @@ pub struct DashboardDock {
     rail: Option<(Instant, Arc<RailData>)>,
     /// A reading is being made on a background thread.
     rail_loading: bool,
+    /// The TODO list is out of its window.
+    todo_expanded: bool,
     /// The RDD layers card is open.
     rdd_layers_open: bool,
     /// Which SESSION rows have their panel open.
@@ -96,6 +99,7 @@ impl Default for DashboardDock {
             collapsed: ["TODO".to_string()].into_iter().collect(),
             rail: None,
             rail_loading: false,
+            todo_expanded: false,
             rdd_layers_open: false,
             rows: OpenRows::default(),
             panels: Panels::default(),
@@ -185,6 +189,12 @@ impl DashboardDock {
     /// Open or close the panel of one SESSION row.
     pub fn toggle_row(&mut self, row: Row, cx: &mut Context<Self>) {
         self.rows.toggle(row);
+        cx.notify();
+    }
+
+    /// Lift or restore the TODO list's window.
+    pub fn toggle_todo(&mut self, cx: &mut Context<Self>) {
+        self.todo_expanded = !self.todo_expanded;
         cx.notify();
     }
 
@@ -291,6 +301,7 @@ impl Render for DashboardDock {
                     }),
                 )
             });
+        let weak_todo = cx.entity().downgrade();
         let mut rail_ui = RailUi {
             rows: self.rows.clone(),
             on_row: std::rc::Rc::new(move |row, _: &mut Window, cx: &mut App| {
@@ -301,6 +312,10 @@ impl Render for DashboardDock {
             headers,
             rdd_layers: layers_card,
             odd_on: self.odd_enabled,
+            todo_expanded: self.todo_expanded,
+            on_todo: Rc::new(move |_: &mut Window, cx: &mut App| {
+                let _ = weak_todo.update(cx, |dock, cx| dock.toggle_todo(cx));
+            }),
         };
         let collapsed = &self.collapsed;
         let body = match session.as_ref() {
