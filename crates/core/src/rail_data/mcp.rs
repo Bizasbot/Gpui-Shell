@@ -6,6 +6,7 @@
 use serde_json::Value;
 
 pub mod defs;
+pub mod view;
 
 /// How a server is reached.
 #[derive(Debug, Clone, PartialEq, Eq)]
