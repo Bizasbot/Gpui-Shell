@@ -7,6 +7,7 @@
 pub mod alan;
 pub mod curves;
 pub mod effects;
+pub mod flight;
 pub mod keys;
 pub mod monitor;
 pub mod particles;
