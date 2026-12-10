@@ -27,6 +27,7 @@ use std::time::Instant;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{h_flex, Icon, Sizable as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::component::Disableable as _;
@@ -91,6 +92,8 @@ pub struct DashboardDock {
     panels: Panels,
     /// The banner on top, created with the first frame.
     hero: Option<Entity<hero::HeroView>>,
+    /// The panel's scroll position, shared with its scrollbar.
+    scroll: ScrollHandle,
     /// Every open window's agent: the banner reacts to all of them.
     open_sessions: Vec<Entity<SessionView>>,
     /// Which build this is, for the version badge.
@@ -114,6 +117,7 @@ impl Default for DashboardDock {
             rows: OpenRows::default(),
             panels: Panels::default(),
             hero: None,
+            scroll: ScrollHandle::new(),
             open_sessions: Vec::new(),
             build: gentle_core::build_info::BuildInfo::current(),
         }
@@ -409,10 +413,11 @@ impl Render for DashboardDock {
             .clone();
         let open = &self.open_sessions;
         hero.update(cx, |hero, cx| hero.watch(open, cx));
-        v_flex()
-            .id("dashboard-scroll")
-            .size_full()
-            .overflow_y_scroll()
+        // The content keeps its natural height (`flex_none`) inside a
+        // scrolling box, so a tall panel scrolls instead of being squeezed.
+        let content = v_flex()
+            .w_full()
+            .flex_none()
             .child(hero)
             .child(
                 div()
@@ -507,10 +512,22 @@ impl Render for DashboardDock {
                         ),
                 )
             })
-            .child(div().flex_1().min_h_0().child(body))
+            .child(body)
             .children(config)
             .children(self.render_update(cx))
-            .child(badge::render(&self.build, shell_version.as_deref()))
+            .child(badge::render(&self.build, shell_version.as_deref()));
+        div()
+            .relative()
+            .size_full()
+            .child(
+                v_flex()
+                    .id("dashboard-scroll")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .child(content),
+            )
+            .vertical_scrollbar(&self.scroll)
     }
 }
 
@@ -669,5 +686,28 @@ impl DashboardDock {
             );
         }
         root.into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DashboardDock;
+    use gpui_kit::{TestAppContext, px, size};
+
+    /// A panel taller than its window scrolls instead of squeezing its
+    /// content: the scroll box reports content past its own height.
+    #[gpui_kit::test]
+    fn a_tall_panel_scrolls_instead_of_shrinking(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::init);
+        cx.update(crate::features::app_update::init);
+        let (dock, cx) = cx.add_window_view(|_, _| DashboardDock::default());
+        cx.simulate_resize(size(px(300.), px(160.)));
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            _ = window.draw(cx);
+        });
+        let (max, viewport) =
+            dock.read_with(cx, |d, _| (d.scroll.max_offset().y, d.scroll.bounds().size.height));
+        assert!(max > px(0.), "content must overflow the {viewport:?} window, max offset {max:?}");
     }
 }
