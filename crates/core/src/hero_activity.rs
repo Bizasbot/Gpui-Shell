@@ -11,6 +11,7 @@ use std::sync::Arc;
 use crate::transcript::{Block, Item, ToolStatus, Transcript};
 
 pub mod classify;
+pub mod motion;
 pub mod tracker;
 
 #[cfg(test)]
