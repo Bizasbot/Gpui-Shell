@@ -163,6 +163,18 @@ pub fn scan_line(line: &str) -> Vec<Hit> {
     hits
 }
 
+/// Reads and last read time (epoch seconds) per `SKILL.md`, keyed by
+/// [`normalize_key`]; every hit is one read.
+pub fn totals<'a>(hits: impl Iterator<Item = &'a Hit>) -> HashMap<String, (u64, u64)> {
+    let mut out: HashMap<String, (u64, u64)> = HashMap::new();
+    for h in hits {
+        let t = out.entry(h.file.clone()).or_insert((0, 0));
+        t.0 += 1;
+        t.1 = t.1.max(h.ts);
+    }
+    out
+}
+
 /// The rail's three numbers. `skills` are the installed ones, `hits` every
 /// read found in the logs, `disabled` the switched-off folders and `now` the
 /// clock in epoch seconds.
@@ -289,5 +301,22 @@ mod tests {
             }
         );
         assert_eq!(counts(&[], hits.iter(), &disabled, now), Counts::default());
+    }
+
+    #[test]
+    fn totals_count_every_read_and_keep_the_latest_time() {
+        let hit = |f: &str, ts| Hit { file: f.into(), ts };
+        let hits = [
+            hit("a", 10),
+            hit("b", 5),
+            hit("a", 30),
+            hit("a", 20),
+            hit("b", 0),
+        ];
+        let t = totals(hits.iter());
+        assert_eq!(t.len(), 2);
+        assert_eq!(t["a"], (3, 30));
+        assert_eq!(t["b"], (2, 5));
+        assert!(totals([].iter()).is_empty());
     }
 }
