@@ -22,6 +22,10 @@ use serde_json::{Value, json};
 
 use super::{normalize_key, resolve};
 
+mod files;
+
+pub use files::{apply, disabled_sets, project_settings};
+
 /// Whose settings a switch writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Scope {
@@ -251,5 +255,3 @@ pub fn effective_off_project(
     }
 }
 
-#[cfg(test)]
-mod tests;
