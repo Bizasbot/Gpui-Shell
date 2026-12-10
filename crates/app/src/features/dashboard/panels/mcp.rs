@@ -277,6 +277,209 @@ impl State {
         }
         cx.notify();
     }
+
+    /// "iniciar sesión" on `name`: starts the provider's login in the
+    /// background (best effort) and watches the server until it stops
+    /// asking for one.
+    fn login(&mut self, name: &str, cx: &mut Context<DashboardDock>) {
+        let provider = self.results.get(name).and_then(|p| p.provider.clone());
+        self.error.clear();
+        self.login_url = None;
+        self.hint = login_hint(name, provider.as_deref());
+        cx.notify();
+        let Some(provider) = provider else {
+            return;
+        };
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        let name = name.to_string();
+        let generation = self.generation;
+        let (tx, rx) = async_channel::unbounded::<String>();
+        cx.spawn(async move |this, cx| {
+            let started = cx
+                .background_spawn(async move {
+                    let spec = pi_rpc::resolve_backend(&folder).map_err(|e| e.to_string())?;
+                    let command = spec.launcher_command(["auth", "login", provider.as_str()]);
+                    login::run(command, LOGIN_LIMIT, move |url| {
+                        let _ = tx.send_blocking(url);
+                    })
+                })
+                .await;
+            match started {
+                Err(error) => {
+                    let _ = this.update(cx, |dock, cx| {
+                        let state = &mut dock.panels.mcp;
+                        if state.generation == generation {
+                            state.hint.clear();
+                            state.error = format!("No se pudo iniciar el acceso: {error}");
+                            cx.notify();
+                        }
+                    });
+                }
+                Ok(()) => {
+                    let watching = this
+                        .update(cx, |dock, cx| {
+                            dock.panels.mcp.watch(&name, cx);
+                        })
+                        .is_ok();
+                    // The first address the login prints, for the user to
+                    // open if the browser did not.
+                    if watching && let Ok(url) = rx.recv().await {
+                        let _ = this.update(cx, |dock, cx| {
+                            if dock.panels.mcp.generation == generation {
+                                dock.panels.mcp.login_url = Some(url);
+                                cx.notify();
+                            }
+                        });
+                    }
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// After a login starts, asks the server again every 5 s until it stops
+    /// asking for one (3 minutes at most).
+    fn watch(&mut self, name: &str, cx: &mut Context<DashboardDock>) {
+        let Some(def) = self.defs.iter().find(|d| d.name == name).cloned() else {
+            return;
+        };
+        if !self.watching.insert(name.to_string()) {
+            return;
+        }
+        let generation = self.generation;
+        let folder = self.folder.clone();
+        cx.spawn(async move |this, cx| {
+            for _ in 0..WATCH_TIMES {
+                cx.background_executor().timer(WATCH_EVERY).await;
+                let (def, env) = (def.clone(), env_for(folder.clone()));
+                let probe = cx
+                    .background_spawn(async move { probe_one(&def, &env) })
+                    .await;
+                let Ok(keep_going) = this.update(cx, |dock, cx| {
+                    let state = &mut dock.panels.mcp;
+                    if state.generation != generation {
+                        return false;
+                    }
+                    let health = probe.health;
+                    if health == Health::Ok {
+                        state.hint = login_done(&probe.name);
+                        state.login_url = None;
+                    }
+                    state.results.insert(probe.name.clone(), probe);
+                    cx.notify();
+                    health == Health::Auth
+                }) else {
+                    return;
+                };
+                if !keep_going {
+                    break;
+                }
+            }
+            let name = def.name.clone();
+            let _ = this.update(cx, |dock, _| {
+                if dock.panels.mcp.generation == generation {
+                    dock.panels.mcp.watching.remove(&name);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Flips and saves the "conectar al iniciar" switch.
+    fn set_auto(&mut self, on: bool, cx: &mut Context<DashboardDock>) {
+        self.auto = Some(on);
+        cx.background_executor()
+            .spawn(async move { write_auto(on) })
+            .detach();
+        self.connect_on_start(cx);
+        cx.notify();
+    }
+
+    /// The pieces of the SESSION card's mcp row: a dot, "N/M conectados", a
+    /// pip per server and the ⚡ button that connects them all. `None` until
+    /// the server list is known.
+    #[allow(
+        dead_code,
+        reason = "the SESSION row (dash.rs) calls this once T2d wires it"
+    )]
+    pub fn head_pieces(&self, handle: WeakEntity<DashboardDock>) -> Option<Vec<AnyElement>> {
+        let names = self.names();
+        if names.is_empty() {
+            return None;
+        }
+        let view = head_view(&names, &self.results, &self.running);
+        Some(head_elements(&view, handle))
+    }
+}
+
+#[allow(
+    dead_code,
+    reason = "the SESSION row (dash.rs) calls this once T2d wires it"
+)]
+fn pip_color(pip: Pip) -> Hsla {
+    match pip {
+        Pip::Ok => ui::success(),
+        Pip::Auth | Pip::Connecting => ui::warning(),
+        Pip::Fail => ui::danger(),
+        Pip::Unknown => ui::muted().opacity(0.5),
+    }
+}
+
+#[allow(
+    dead_code,
+    reason = "the SESSION row (dash.rs) calls this once T2d wires it"
+)]
+fn head_elements(view: &HeadView, handle: WeakEntity<DashboardDock>) -> Vec<AnyElement> {
+    let mut pieces = vec![
+        rail_card::dot(tone_color(view.dot)),
+        rail_card::text(view.text.clone()),
+    ];
+    if let Some(pips) = &view.pips {
+        pieces.push(
+            h_flex()
+                .flex_shrink_0()
+                .gap(px(3.))
+                .children(pips.iter().take(MAX_PIPS).map(|pip| {
+                    let dot = div().size(px(6.)).rounded_full().bg(pip_color(*pip));
+                    if *pip == Pip::Connecting {
+                        ui::pulse(dot).into_any_element()
+                    } else {
+                        dot.into_any_element()
+                    }
+                }))
+                .into_any_element(),
+        );
+    }
+    let busy = view.busy;
+    pieces.push(
+        div()
+            .id("mcp-connect-all")
+            .flex_shrink_0()
+            .px_1()
+            .rounded_sm()
+            .text_color(if busy { ui::faint() } else { ui::warning() })
+            .when(busy, |d| d.cursor(CursorStyle::OperationNotAllowed))
+            .when(!busy, |d| {
+                d.cursor_pointer()
+                    .tab_stop(true)
+                    .hover(|d| d.bg(ui::surface_hover()))
+                    .focus_visible(|d| d.bg(ui::surface_hover()))
+            })
+            .tooltip(|window, cx| ui::tooltip("Conectar todos en paralelo").build(window, cx))
+            // The row itself opens the panel: the button must not.
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                if !busy {
+                    let _ = handle.update(cx, |dock, cx| dock.panels.mcp.connect(None, cx));
+                }
+            })
+            .child("⚡")
+            .into_any_element(),
+    );
+    pieces
 }
 
 /// The panel's body (the list and its buttons come next).
