@@ -225,3 +225,31 @@ fn the_top_projects_by_cost_leave_a_remainder() {
     let (shown, rest) = top_projects(&all[..2], ProjectOrder::Cost, 5);
     assert_eq!((shown.len(), rest), (2, 0));
 }
+
+#[test]
+fn the_session_footer_tells_its_share_of_the_period() {
+    assert_eq!(
+        session_note(Some(0.3), 10.0).as_deref(),
+        Some("esta sesión $0.30 = 3.0 % del período")
+    );
+    assert_eq!(
+        session_note(Some(0.05), 10.0).as_deref(),
+        Some("esta sesión $0.05 = 0.50 % del período")
+    );
+}
+
+#[test]
+fn the_session_footer_drops_what_it_cannot_tell() {
+    // No period cost, or a session the logs have not caught up with.
+    assert_eq!(
+        session_note(Some(0.3), 0.0).as_deref(),
+        Some("esta sesión $0.30")
+    );
+    assert_eq!(
+        session_note(Some(5.0), 1.0).as_deref(),
+        Some("esta sesión $5.00")
+    );
+    assert_eq!(session_note(Some(0.0), 10.0), None);
+    assert_eq!(session_note(None, 10.0), None);
+    assert_eq!(fmt_share(12.34), "12.3 %");
+}

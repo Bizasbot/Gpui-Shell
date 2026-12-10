@@ -128,6 +128,34 @@ pub fn percent(part: f64, total: f64) -> Option<u32> {
     (total > 0.0).then(|| (part / total * 100.0).round() as u32)
 }
 
+/// The session's share of the period's cost, in percent; `None` without a
+/// session cost, without a period cost or when the session is larger than
+/// the period (the logs have not caught up with it yet).
+pub fn session_share(session: f64, period_cost: f64) -> Option<f64> {
+    (session > 0.0 && period_cost > 0.0 && session <= period_cost)
+        .then(|| session / period_cost * 100.0)
+}
+
+/// `12.3 %`, with two decimals below 1 %.
+pub fn fmt_share(pct: f64) -> String {
+    let decimals = if pct < 1.0 { 2 } else { 1 };
+    format!("{pct:.decimals$} %")
+}
+
+/// The global footer's first piece: `esta sesión $0.30 = 4.2 % del período`
+/// (the share is left out when it cannot be told); `None` without a cost.
+pub fn session_note(session: Option<f64>, period_cost: f64) -> Option<String> {
+    let session = session.filter(|s| *s > 0.0)?;
+    Some(match session_share(session, period_cost) {
+        Some(share) => format!(
+            "esta sesión {} = {} del período",
+            money(session),
+            fmt_share(share)
+        ),
+        None => format!("esta sesión {}", money(session)),
+    })
+}
+
 /// Tokens a dollar buys, as the rail writes them (`500.0 K`); `None` when
 /// either number is missing.
 pub fn tokens_per_dollar(tokens: f64, cost: f64) -> Option<String> {
