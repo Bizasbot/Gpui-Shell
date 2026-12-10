@@ -120,9 +120,16 @@ pub fn breadcrumbs(dir: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The folder one level up from `dir` (`a/b` gives `a`, `a` gives the root `""`).
+pub fn parent(dir: &str) -> String {
+    let mut crumbs = breadcrumbs(dir);
+    crumbs.pop();
+    crumbs.pop().map(|(_, path)| path).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Change, Line, breadcrumbs, tree};
+    use super::{Change, Line, breadcrumbs, parent, tree};
     use std::collections::HashSet;
 
     fn change(path: &str) -> Change {
@@ -216,6 +223,14 @@ mod tests {
             &lines[1],
             Line::File { path, added: Some(4), deleted: Some(2), .. } if path == "src/lib.rs"
         ));
+    }
+
+    #[test]
+    fn parent_drops_the_last_folder() {
+        assert_eq!(parent("a/b"), "a");
+        assert_eq!(parent(r"a\b\c"), "a/b");
+        assert_eq!(parent("a"), "");
+        assert_eq!(parent(""), "");
     }
 
     #[test]
