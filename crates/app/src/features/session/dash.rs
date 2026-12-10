@@ -4,7 +4,7 @@
 //! title chips, one accent per card, mini progress bars for context and todo.
 
 use pi_rpc::desktop_rpc::{
-    ReviewEffective, ReviewScope, ReviewSetting, ReviewSource, SessionChangedFile,
+    ReviewEffective, ReviewScope, ReviewSetting, ReviewSource,
 };
 use std::collections::HashSet;
 
@@ -17,7 +17,9 @@ use gentle_core::rail_data::fmt_tokens;
 use super::SessionView;
 use crate::features::dashboard::panels::Row;
 use crate::features::dashboard::rail_card;
+use crate::features::dashboard::files_card;
 use crate::features::dashboard::live;
+use gentle_core::rail_data::changes_tree::Change;
 use crate::features::dashboard::todo_window;
 use crate::features::dashboard::rdd_layers::{Layer, layers};
 use crate::features::dashboard::rail_ui::{self, RailUi};
@@ -405,29 +407,31 @@ impl SessionView {
             }
         };
 
-        // Files·Changes card: the session's changed files.
-        let changes = if turn_live {
-            match sections.changes() {
-                Some(changes) => {
-                    let summary = &changes.summary;
-                    let mut rows = vec![(
-                        "total".into(),
-                        format!(
-                            "{} archivos · +{} -{}",
-                            summary.files, summary.added, summary.deleted
-                        ),
-                    )];
-                    rows.extend(changes.files.iter().take(8).map(changed_row));
-                    if changes.truncated {
-                        rows.push(("…".into(), "lista truncada".into()));
-                    }
-                    rows
-                }
-                None => vec![("total".into(), "sin cambios leídos".into())],
-            }
-        } else {
-            vec![("—".into(), "sin uso".into())]
-        };
+        // Files·Changes card: the session's changed files and a folder browser.
+        let changed: Option<Vec<Change>> = sections
+            .changes()
+            .filter(|_| turn_live)
+            .map(|c| {
+                c.files
+                    .iter()
+                    .map(|f| Change {
+                        path: f.path.clone(),
+                        added: f.added,
+                        deleted: f.deleted,
+                    })
+                    .collect()
+            });
+        let files_ui = &rail_ui.files;
+        let files = files_card::render(&files_card::View {
+            tab: files_ui.tab,
+            tree: files_ui.tree,
+            collapsed: &files_ui.collapsed,
+            dir: &files_ui.dir,
+            items: files_ui.items.as_deref(),
+            changes: changed.as_deref(),
+            accent: card_accent("FILES·CHANGES"),
+            on_action: files_ui.on_action.clone(),
+        });
 
         vec![
             DashCard {
@@ -470,8 +474,8 @@ impl SessionView {
                 title: "FILES·CHANGES",
                 accent: card_accent("FILES·CHANGES"),
                 progress: None,
-                rows: changes,
-                custom: Vec::new(),
+                rows: Vec::new(),
+                custom: files,
             },
         ]
     }
@@ -620,20 +624,6 @@ fn card_accent(title: &str) -> Hsla {
 }
 
 /// One changed file row: `path  +added -deleted status`.
-fn changed_row(file: &SessionChangedFile) -> (String, String) {
-    let mut delta = String::new();
-    if let Some(added) = file.added {
-        delta.push_str(&format!("+{added} "));
-    }
-    if let Some(deleted) = file.deleted {
-        delta.push_str(&format!("-{deleted}"));
-    }
-    (
-        file.path.clone(),
-        delta.trim().to_string(),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::{is_open_todo, status_es};

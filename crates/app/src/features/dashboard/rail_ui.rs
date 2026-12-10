@@ -22,6 +22,16 @@ pub fn project_name(cwd: &Path) -> String {
         .unwrap_or_else(|| cwd.display().to_string())
 }
 
+/// The FILES·CHANGES card's state, owned copy for one frame.
+pub struct FilesUi {
+    pub tab: super::files_card::Tab,
+    pub tree: bool,
+    pub collapsed: std::collections::HashSet<String>,
+    pub dir: String,
+    pub items: Option<Vec<super::files_card::Item>>,
+    pub on_action: super::files_card::OnAction,
+}
+
 pub struct RailUi {
     pub rows: OpenRows,
     pub on_row: OnRow,
@@ -37,6 +47,8 @@ pub struct RailUi {
     /// The TODO list shows every row instead of a window.
     /// How long the ODD phase has been the same, for its clock.
     pub phase_elapsed_ms: Option<u64>,
+    /// The FILES·CHANGES card's state and what it calls.
+    pub files: FilesUi,
     pub todo_expanded: bool,
     pub on_todo: rail_card::OnAction,
 }
