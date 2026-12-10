@@ -482,10 +482,242 @@ fn head_elements(view: &HeadView, handle: WeakEntity<DashboardDock>) -> Vec<AnyE
     pieces
 }
 
-/// The panel's body (the list and its buttons come next).
+/// A small text button.
+fn small_button(id: impl Into<ElementId>, label: &'static str, disabled: bool) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex_shrink_0()
+        .px_1p5()
+        .rounded_md()
+        .border_1()
+        .border_color(ui::border())
+        .text_size(rems(10. / 16.))
+        .when(disabled, |d| {
+            d.text_color(ui::faint())
+                .cursor(CursorStyle::OperationNotAllowed)
+        })
+        .when(!disabled, |d| {
+            d.text_color(ui::fg())
+                .cursor_pointer()
+                .tab_stop(true)
+                .hover(|d| d.bg(ui::surface_hover()))
+                .focus_visible(|d| d.border_color(ui::fg()))
+        })
+        .child(label)
+}
+
+/// One server's row.
+fn server_row(
+    index: usize,
+    def: &Def,
+    probe: Option<&Probe>,
+    going: bool,
+    cx: &mut Context<DashboardDock>,
+) -> Stateful<Div> {
+    let name = def.name.clone();
+    let dot_color = if going {
+        ui::warning()
+    } else {
+        probe.map_or(ui::faint(), |p| health_color(p.health))
+    };
+    let dot = div()
+        .flex_shrink_0()
+        .size(px(6.))
+        .rounded_full()
+        .bg(dot_color);
+    let dot = if going {
+        ui::pulse(dot).into_any_element()
+    } else {
+        dot.into_any_element()
+    };
+    let status: AnyElement = match (going, probe) {
+        (true, _) => div()
+            .text_color(ui::warning())
+            .child("conectando")
+            .into_any_element(),
+        (false, Some(p)) if p.health == Health::Auth => {
+            small_button(("mcp-login", index), "iniciar sesión", false)
+                .text_color(ui::warning())
+                .border_color(ui::warning().opacity(0.5))
+                .on_click({
+                    let name = name.clone();
+                    cx.listener(move |dock, _, _, cx| dock.panels.mcp.login(&name, cx))
+                })
+                .into_any_element()
+        }
+        (false, Some(p)) => div()
+            .truncate()
+            .text_color(if p.health == Health::Ok {
+                ui::muted()
+            } else {
+                health_color(p.health)
+            })
+            .child(probe_text(p))
+            .into_any_element(),
+        (false, None) => div()
+            .text_color(ui::faint())
+            .child("sin probar")
+            .into_any_element(),
+    };
+    let error: Option<SharedString> = probe
+        .and_then(|p| p.error.clone())
+        .filter(|_| !going)
+        .map(Into::into);
+    h_flex()
+        .id(("mcp-row", index))
+        .items_center()
+        .gap_2()
+        .px_1()
+        .rounded_sm()
+        .text_size(rems(11. / 16.))
+        .hover(|d| d.bg(ui::surface_hover()))
+        .when_some(error, |d, error| {
+            d.tooltip(move |window, cx| ui::tooltip(error.clone()).build(window, cx))
+        })
+        .child(dot)
+        .child(
+            div()
+                .min_w_0()
+                .flex_1()
+                .truncate()
+                .text_color(ui::fg())
+                .child(name.clone()),
+        )
+        .child(div().min_w_0().flex_shrink(1.).child(status))
+        .child(
+            small_button(("mcp-one", index), "↻", going)
+                .tooltip({
+                    let tip: SharedString = format!("Probar {name}").into();
+                    move |window, cx| ui::tooltip(tip.clone()).build(window, cx)
+                })
+                .when(!going, |d| {
+                    let name = name.clone();
+                    d.on_click(cx.listener(move |dock, _, _, cx| {
+                        dock.panels.mcp.connect(Some(&name), cx);
+                    }))
+                }),
+        )
+}
+
+/// The panel's body.
 pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>) -> AnyElement {
     if let Some(rail) = ctx.rail {
         state.sync(&rail.folder, cx);
     }
-    super::placeholder()
+    if state.loaded_at.is_none() {
+        return super::placeholder();
+    }
+    if state.defs.is_empty() {
+        return div()
+            .text_xs()
+            .text_color(ui::muted())
+            .child("sin servidores MCP configurados")
+            .into_any_element();
+    }
+
+    let busy = state.busy();
+    let probed: Vec<&Probe> = state
+        .defs
+        .iter()
+        .filter_map(|d| state.results.get(&d.name))
+        .collect();
+    let summary = if probed.is_empty() {
+        format!("{} configurados · sin probar", state.defs.len())
+    } else {
+        match state.total_ms {
+            Some(ms) => format!("{} · {}", probe_summary(&probed), fmt_ms(Some(ms))),
+            None => probe_summary(&probed),
+        }
+    };
+    let auto = state.auto == Some(true);
+    let handle = cx.entity().downgrade();
+    let on_flip: OnPick<bool> = Rc::new(move |on, _, cx| {
+        let _ = handle.update(cx, |dock, cx| dock.panels.mcp.set_auto(on, cx));
+    });
+
+    let head = h_flex()
+        .items_center()
+        .gap_2()
+        .flex_wrap()
+        .child(
+            small_button(
+                "mcp-all",
+                if busy {
+                    "conectando…"
+                } else {
+                    "↻ Conectar todos"
+                },
+                busy,
+            )
+            .when(!busy, |d| {
+                d.on_click(cx.listener(|dock, _, _, cx| dock.panels.mcp.connect(None, cx)))
+            }),
+        )
+        .child(
+            div()
+                .min_w_0()
+                .text_size(rems(10.5 / 16.))
+                .text_color(ui::muted())
+                .child(summary),
+        );
+
+    let rows = v_flex().children(state.defs.iter().enumerate().map(|(i, def)| {
+        server_row(
+            i,
+            def,
+            state.results.get(&def.name),
+            state.running.contains(&def.name),
+            cx,
+        )
+    }));
+
+    let note = |text: String, color: Hsla| {
+        div()
+            .text_size(rems(10. / 16.))
+            .text_color(color)
+            .child(text)
+    };
+    let url = state.login_url.clone();
+
+    v_flex()
+        .gap_1p5()
+        .child(head)
+        .child(rows)
+        .when(!state.error.is_empty(), |d| {
+            d.child(note(state.error.clone(), ui::danger()))
+        })
+        .when(!state.hint.is_empty(), |d| {
+            d.child(note(state.hint.clone(), ui::warning()))
+        })
+        .when_some(url, |d, url| {
+            d.child(
+                div()
+                    .id("mcp-login-url")
+                    .text_size(rems(10. / 16.))
+                    .text_color(ui::info())
+                    .cursor_pointer()
+                    .tab_stop(true)
+                    .hover(|d| d.underline())
+                    .tooltip(|window, cx| {
+                        ui::tooltip("Abre la página de inicio de sesión").build(window, cx)
+                    })
+                    .on_click(move |_, _, cx| cx.open_url(&url))
+                    .child("abrir la página de inicio de sesión"),
+            )
+        })
+        .child(
+            h_flex()
+                .items_center()
+                .gap_2()
+                .text_size(rems(10.5 / 16.))
+                .text_color(ui::muted())
+                .child(widgets::switch("mcp-auto", auto, false, on_flip))
+                .child("conectar al iniciar, todos a la vez"),
+        )
+        .child(note(
+            "cada servidor se abre en un proceso aparte: no toca tu sesión de Gentle Shell"
+                .to_string(),
+            ui::faint(),
+        ))
+        .into_any_element()
 }
