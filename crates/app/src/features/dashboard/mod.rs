@@ -200,12 +200,15 @@ impl Render for DashboardDock {
             let _ = weak.update(cx, |dock, cx| dock.toggle_card_expand(title, cx));
         });
         let folder = session.as_ref().map(|s| s.read(cx).cwd().clone());
-        let _ = folder.and_then(|folder| self.rail_for(folder, cx));
+        let rail = folder.and_then(|folder| self.rail_for(folder, cx));
         let collapsed = &self.collapsed;
         let body = match session.as_ref() {
-            Some(session) => {
-                session.read(cx).render_dashboard_cards(visible, collapsed, on_toggle)
-            }
+            Some(session) => session.read(cx).render_dashboard_cards(
+                visible,
+                collapsed,
+                on_toggle,
+                rail.as_deref(),
+            ),
             None => v_flex()
                 .p_2()
                 .text_xs()

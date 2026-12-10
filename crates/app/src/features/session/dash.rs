@@ -7,19 +7,16 @@ use pi_rpc::desktop_rpc::{
     ReviewEffective, ReviewScope, ReviewSetting, ReviewSource, SessionChangedFile,
 };
 use std::collections::HashSet;
-use std::rc::Rc;
 
-use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Icon, Sizable as _, h_flex, v_flex};
-use gpui_kit::{
-    div, FontWeight, Hsla, ParentElement as _, Styled,
-};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 
 use gentle_core::activity::format_cost;
+use gentle_core::rail_data::fmt_tokens;
 
 use super::SessionView;
+use crate::features::dashboard::rail_card;
+use crate::features::dashboard::rail_source::RailData;
 use crate::shared::ui;
 
 /// One card: its title, accent color, optional progress (0..=100), and rows
@@ -29,13 +26,8 @@ pub struct DashCard {
     pub accent: Hsla,
     pub progress: Option<(f64, String)>, // (percent, label) mini progress bar
     pub rows: Vec<(String, String)>,
-}
-
-/// Alpha helper.
-fn with_alpha(c: Hsla, a: f32) -> Hsla {
-    let mut c = c;
-    c.a = a;
-    c
+    /// Rows built by hand (pills, dots, chevrons), after `rows`.
+    pub custom: Vec<AnyElement>,
 }
 
 impl SessionView {
@@ -45,7 +37,8 @@ impl SessionView {
         &self,
         visible: &HashSet<String>,
         collapsed: &HashSet<String>,
-        on_toggle: Rc<dyn Fn(&str, &mut Window, &mut App)>,
+        on_toggle: rail_card::OnToggle,
+        rail: Option<&RailData>,
     ) -> AnyElement {
         let mut root = v_flex().size_full().min_h_0().p_2().gap_2();
         if !self.dashboard_session_in_use() {
@@ -58,109 +51,44 @@ impl SessionView {
                     .child("sin actividad — abrí o usá una sesión para ver datos en vivo"),
             );
         }
-        for card in self.dashboard_cards()
+        for card in self
+            .dashboard_cards(rail)
             .into_iter()
             .filter(|card| visible.contains(card.title))
         {
             let accent = card.accent;
-            let title = card.title;
-            let is_collapsed = collapsed.contains(title);
-            let on_toggle = on_toggle.clone();
-            let mut card_el = v_flex()
-                .px_2()
-                .py_1p5()
-                .rounded_md()
-                .border_1()
-                .border_color(with_alpha(accent, 0.35))
-                .bg(with_alpha(accent, 0.06))
-                .gap_1()
-                .child(
+            let mut body: Vec<AnyElement> = Vec::new();
+            if let Some((pct, label)) = &card.progress {
+                body.push(
                     h_flex()
                         .items_center()
                         .gap_2()
+                        .text_xs()
                         .child(
                             div()
-                                .w(rems(10. / 16.))
-                                .h(rems(10. / 16.))
-                                .bg(accent),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(ui::fg())
-                                .child(title),
-                        )
-                        .child(div().flex_1())
-                        .child(
-                            Button::new(SharedString::from(format!("dash-expand-{title}")))
-                                .ghost()
-                                .xsmall()
-                                .icon(Icon::new(if is_collapsed {
-                                    IconName::ChevronRight
-                                } else {
-                                    IconName::ChevronDown
-                                }))
-                                .tooltip(if is_collapsed {
-                                    "Expand card"
-                                } else {
-                                    "Collapse card"
-                                })
-                                .on_click(move |_, window, cx| on_toggle(title, window, cx)),
-                        ),
-                );
-            if let Some((pct, label)) = &card.progress {
-                let fill_px = pct.clamp(0., 100.) * 0.6;
-                card_el = card_el.child(
-                    v_flex()
-                        .gap_0p5()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .text_xs()
+                                .w(rems(68. / 16.))
+                                .flex_shrink_0()
                                 .text_color(ui::muted())
-                                .child(
-                                    div()
-                                        .flex_shrink_0()
-                                        .w(rems(56. / 16.))
-                                        .child("progreso"),
-                                )
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .border_1()
-                                        .border_color(ui::border())
-                                        .rounded_sm()
-                                        .h(rems(6. / 16.))
-                                        .overflow_hidden()
-                                        .child(
-                                            div()
-                                                .h_full()
-                                                .w(px(fill_px as f32))
-                                                .bg(accent),
-                                        ),
-                                )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(ui::fg())
-                                        .child(label.clone()),
-                                ),
+                                .child("progreso"),
                         )
+                        .child(rail_card::bar(*pct, accent))
+                        .child(div().text_color(ui::fg()).child(label.clone()))
                         .into_any_element(),
                 );
             }
-            if !is_collapsed {
-                card_el = card_el.children(
-                    card.rows
-                        .into_iter()
-                        .map(|(label, value)| render_card_row(label, value)),
-                );
-            }
-            root = root.child(card_el);
+            body.extend(
+                card.rows
+                    .into_iter()
+                    .map(|(label, value)| rail_card::text_row(label, value)),
+            );
+            body.extend(card.custom);
+            root = root.child(rail_card::frame(
+                card.title,
+                accent,
+                collapsed.contains(card.title),
+                on_toggle.clone(),
+                body,
+            ));
         }
         root.into_any_element()
     }
@@ -224,7 +152,7 @@ impl SessionView {
     }
 
     /// Every card from the session's live reads.
-    fn dashboard_cards(&self) -> Vec<DashCard> {
+    fn dashboard_cards(&self, rail: Option<&RailData>) -> Vec<DashCard> {
         let in_use = self.dashboard_session_in_use();
         let turn_live = self.dashboard_turn_live();
         let cwd = self.cwd().display().to_string();
@@ -244,36 +172,62 @@ impl SessionView {
         let context_tokens = sections
             .context()
             .and_then(|o| o.and_then(|c| c.tokens));
-        let context_label = match (context_pct, context_tokens) {
-            (Some(p), Some(t)) => format!("{}% · {}k", p.round() as i64, t / 1024),
-            (Some(p), None) => format!("{}% · 0k", p.round() as i64),
-            (None, Some(t)) => format!("— · {}k", t / 1024),
-            (None, None) => "— · 0k".into(),
-        };
-        let context_label_clone = context_label.clone();
 
-        // SESSION card: cwd, project, perfil activo. Context solo en la
-        // barra; phase solo en ODD: nunca dos veces.
+        // SESSION card: the rail's rows. The numbers come from `rail` (read
+        // off the UI thread); `None` is "still loading".
+        let session_accent = card_accent("SESSION");
         let mut session = vec![
-            ("where".to_string(), cwd.clone()),
-            ("project".to_string(), project.clone()),
+            rail_card::rich_row(
+                "dash-row-where",
+                "dónde",
+                vec![rail_card::text(cwd.clone())],
+                false,
+            ),
+            rail_card::rich_row(
+                "dash-row-project",
+                "proyecto",
+                {
+                    let mut pieces = vec![rail_card::text(project.clone())];
+                    if let Some(branch) = rail.and_then(|r| r.branch.clone()) {
+                        pieces.push(
+                            div()
+                                .flex_shrink_0()
+                                .text_color(session_accent)
+                                .child(format!("⎇ {branch}"))
+                                .into_any_element(),
+                        );
+                    }
+                    pieces
+                },
+                false,
+            ),
+            rail_card::rich_row(
+                "dash-row-context",
+                "contexto",
+                context_pieces(context_pct, context_tokens, session_accent),
+                false,
+            ),
         ];
         if let Some(profile) = self.session_profile() {
-            session.push(("perfil".to_string(), profile.to_string()));
+            session.push(rail_card::rich_row(
+                "dash-row-profile",
+                "perfil",
+                vec![rail_card::text(profile.to_string())],
+                false,
+            ));
         }
+        session.extend(rail_rows(rail, &project));
         if !in_use {
-            session.push(("estado".to_string(), "sin uso".to_string()));
+            session.push(rail_card::text_row("estado".into(), "sin uso".into()));
         }
 
         // HEADS-UP card: what needs attention right now.
         let mut heads_up: Vec<(String, String)> = Vec::new();
-        if turn_live {
-            if let Some(a) = activity {
-                if a.blocked_label.is_some() {
-                    heads_up.push(("bloqueado".into(), a.blocked_label.clone().unwrap_or_default()));
-                } else if !a.label.is_empty() {
-                    heads_up.push(("actividad".into(), a.label.clone()));
-                }
+        if turn_live && let Some(a) = activity {
+            if a.blocked_label.is_some() {
+                heads_up.push(("bloqueado".into(), a.blocked_label.clone().unwrap_or_default()));
+            } else if !a.label.is_empty() {
+                heads_up.push(("actividad".into(), a.label.clone()));
             }
         }
         if heads_up.is_empty() {
@@ -328,13 +282,11 @@ impl SessionView {
         let active_helpers: Vec<_> = helpers.iter().filter(|h| h.is_active()).collect();
         let mut agents: Vec<(String, String)> = Vec::new();
         if tally.active > 0 || turn_live {
-            agents.push(("ayudantes".into(), {
-                let mut summary = format!("{} activos · {} hechos", tally.active, tally.done);
-                if let Some(cost) = tally.cost {
-                    summary.push_str(&format!(" · {}", format_cost(cost)));
-                }
-                summary
-            }));
+            let mut summary = format!("{} activos · {} hechos", tally.active, tally.done);
+            if let Some(cost) = tally.cost {
+                summary.push_str(&format!(" · {}", format_cost(cost)));
+            }
+            agents.push(("ayudantes".into(), summary));
         }
         for helper in active_helpers.iter().take(6) {
             let name = helper
@@ -396,6 +348,7 @@ impl SessionView {
                 accent: card_accent("TODO"),
                 progress: Some((pct, label_clone)),
                 rows: all,
+                custom: Vec::new(),
             }
         } else {
             DashCard {
@@ -403,6 +356,7 @@ impl SessionView {
                 accent: card_accent("TODO"),
                 progress: None,
                 rows: vec![("—".into(), if in_use { "sin tareas".into() } else { "sin uso".into() })],
+                custom: Vec::new(),
             }
         };
 
@@ -434,32 +388,37 @@ impl SessionView {
             DashCard {
                 title: "SESSION",
                 accent: card_accent("SESSION"),
-                progress: context_pct.map(|p| (p, context_label_clone.clone())),
-                rows: session,
+                progress: None,
+                rows: Vec::new(),
+                custom: session,
             },
             DashCard {
                 title: "HEADS-UP",
                 accent: card_accent("HEADS-UP"),
                 progress: None,
                 rows: heads_up,
+                custom: Vec::new(),
             },
             DashCard {
                 title: "ODD",
                 accent: card_accent("ODD"),
                 progress: None,
                 rows: odd,
+                custom: Vec::new(),
             },
             DashCard {
                 title: "RDD",
                 accent: card_accent("RDD"),
                 progress: None,
                 rows: rdd,
+                custom: Vec::new(),
             },
             DashCard {
                 title: "AGENTS",
                 accent: card_accent("AGENTS"),
                 progress: None,
                 rows: agents,
+                custom: Vec::new(),
             },
             todo_card,
             DashCard {
@@ -467,9 +426,138 @@ impl SessionView {
                 accent: card_accent("FILES·CHANGES"),
                 progress: None,
                 rows: changes,
+                custom: Vec::new(),
             },
         ]
     }
+}
+
+/// Neutral stand-in while the rail numbers are still being read.
+const LOADING: &str = "…";
+/// Neutral stand-in when a source is missing or failed.
+const NO_DATA: &str = "sin datos";
+
+/// `12.3K`: [`fmt_tokens`] without its space, as the context row writes it.
+fn compact(n: f64) -> String {
+    fmt_tokens(n).replace(' ', "")
+}
+
+/// Bar, percent and `used/window` of the context row.
+fn context_pieces(pct: Option<f64>, tokens: Option<u64>, accent: Hsla) -> Vec<AnyElement> {
+    let Some(pct) = pct else {
+        return vec![rail_card::dim(match tokens {
+            Some(t) => format!("— · {}", compact(t as f64)),
+            None => NO_DATA.to_string(),
+        })];
+    };
+    let mut pieces = vec![
+        rail_card::bar(pct, accent),
+        rail_card::text(format!("{}%", pct.round() as i64)),
+    ];
+    if let Some(used) = tokens {
+        // The window is what the percent implies; never shown when it
+        // cannot be derived.
+        if pct > 0. {
+            let window = used as f64 * 100. / pct;
+            pieces.push(rail_card::dim(format!(
+                "{}/{}",
+                compact(used as f64),
+                compact(window)
+            )));
+        } else {
+            pieces.push(rail_card::dim(compact(used as f64)));
+        }
+    }
+    pieces
+}
+
+/// A row whose only content is a placeholder.
+fn placeholder_row(id: &'static str, label: &str, loading: bool, expandable: bool) -> AnyElement {
+    rail_card::rich_row(
+        id,
+        label,
+        vec![rail_card::dim(if loading { LOADING } else { NO_DATA })],
+        expandable,
+    )
+}
+
+/// The SESSION rows fed by [`RailData`]: global, proyectos, memoria, mcp and
+/// skills. All of them carry the chevron (what they open is a later task).
+fn rail_rows(rail: Option<&RailData>, project: &str) -> Vec<AnyElement> {
+    let loading = rail.is_none();
+    let gold = ui::warning();
+    let mut rows = Vec::new();
+
+    rows.push(match rail.and_then(|r| r.usage.as_ref()) {
+        Some(report) => {
+            let all = &report.all.total;
+            let mut pieces = vec![rail_card::text(format!("Σ {} tok", fmt_tokens(all.tok)))];
+            if let Some(cost) = all.cost_text() {
+                pieces.push(rail_card::pill(cost, gold));
+            }
+            pieces.push(rail_card::dim("total"));
+            rail_card::rich_row("dash-row-global", "global", pieces, true)
+        }
+        None => placeholder_row("dash-row-global", "global", loading, true),
+    });
+
+    rows.push(
+        match rail
+            .and_then(|r| r.usage.as_ref())
+            .and_then(|u| u.project(project))
+        {
+            Some(named) => {
+                let mut pieces = vec![
+                    rail_card::text(named.name.clone()),
+                    rail_card::dim(format!("{} tok", fmt_tokens(named.agg.tok))),
+                ];
+                if let Some(cost) = named.agg.cost_text() {
+                    pieces.push(rail_card::pill(cost, gold));
+                }
+                rail_card::rich_row("dash-row-projects", "proyectos", pieces, true)
+            }
+            None => placeholder_row("dash-row-projects", "proyectos", loading, true),
+        },
+    );
+
+    rows.push(match rail.map(|r| r.memory.as_ref()) {
+        Some(Some(memory)) => rail_card::rich_row(
+            "dash-row-memory",
+            "memoria",
+            vec![
+                rail_card::dot(ui::success()),
+                rail_card::text("engram"),
+                rail_card::dim("conectado"),
+                rail_card::dim(format!("{} guardadas", memory.observations)),
+            ],
+            true,
+        ),
+        _ => placeholder_row("dash-row-memory", "memoria", loading, true),
+    });
+
+    rows.push(match rail.and_then(|r| r.mcp_servers) {
+        Some(n) => {
+            let dots: Vec<AnyElement> = (0..n.min(12)).map(|_| rail_card::dot(ui::muted())).collect();
+            let mut pieces = vec![rail_card::text(format!("{n} configurados"))];
+            pieces.extend(dots);
+            rail_card::rich_row("dash-row-mcp", "mcp", pieces, true)
+        }
+        None => placeholder_row("dash-row-mcp", "mcp", loading, true),
+    });
+
+    rows.push(match rail.and_then(|r| r.skills) {
+        Some(c) => rail_card::rich_row(
+            "dash-row-skills",
+            "skills",
+            vec![rail_card::text(format!(
+                "{} instaladas · {} activas · {} usadas",
+                c.installed, c.active, c.used
+            ))],
+            true,
+        ),
+        None => placeholder_row("dash-row-skills", "skills", loading, true),
+    });
+    rows
 }
 
 /// A task or helper status as the panel writes it; a status we have no word
@@ -506,30 +594,6 @@ fn card_accent(title: &str) -> Hsla {
         "FILES·CHANGES" => rgb(0x0D9488).into(), // teal
         _ => ui::accent(),
     }
-}
-
-/// One row of `label  value`: label muted at left, value at right.
-fn render_card_row(label: String, value: String) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .text_xs()
-        .child(
-            div()
-                .w(rems(56. / 16.))
-                .flex_shrink_0()
-                .text_color(ui::muted())
-                .child(label),
-        )
-        .child(
-            div()
-                .min_w_0()
-                .truncate()
-                .text_color(ui::fg())
-                .child(value),
-        )
-        .into_any_element()
 }
 
 /// One changed file row: `path  +added -deleted status`.
