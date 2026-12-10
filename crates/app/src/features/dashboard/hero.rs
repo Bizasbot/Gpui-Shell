@@ -17,11 +17,10 @@ use std::sync::Arc;
 use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use gentle_core::build_info::BuildInfo;
 
 use crate::shared::ui;
 
@@ -113,13 +112,12 @@ fn decode(jpeg: &[u8]) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(rgba)])))
 }
 
-/// The banner and the session line under it.
+/// The banner at the top of the Dashboard.
 pub struct HeroView {
     /// The shown session has a live turn: the typing loop and the live badge.
     working: bool,
-    /// An agent is shown; without one the line says so and the scene idles.
+    /// An agent is shown; without one the scene idles.
     session: bool,
-    build: BuildInfo,
     /// Decoded frames by pack index, newest last.
     cache: Vec<(usize, Arc<RenderImage>)>,
 }
@@ -129,7 +127,6 @@ impl HeroView {
         Self {
             working: false,
             session: false,
-            build: BuildInfo::current(),
             cache: Vec::new(),
         }
     }
@@ -180,8 +177,6 @@ impl Render for HeroView {
             Some(image)
         });
         let edge = rgb(0xF43888).opacity(if working { 0.55 } else { 0.28 });
-        let line = self.build.session_line(self.session);
-        let (dot, text) = line.split_at(line.find(' ').unwrap_or(0));
         v_flex()
             .id("dashboard-hero")
             .w_full()
@@ -206,27 +201,7 @@ impl Render for HeroView {
                         )
                     }),
             )
-            .child(
-                h_flex()
-                    .gap_1()
-                    .px(px(6.))
-                    .pt(px(3.))
-                    .pb(px(10.))
-                    .text_size(rems(11.5 / 16.))
-                    .text_color(ui::muted())
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .child(
-                        div()
-                            .text_color(if self.session {
-                                ui::success()
-                            } else {
-                                ui::faint()
-                            })
-                            .child(dot.to_string()),
-                    )
-                    .child(text.trim_start().to_string()),
-            )
+            .child(div().h(px(13.)))
     }
 }
 
