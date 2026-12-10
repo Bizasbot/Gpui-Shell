@@ -93,6 +93,7 @@ pub fn frame(
         .mt(px(CHIP_RISE))
         .child(
             v_flex()
+                .id(SharedString::from(format!("dash-card-{title}")))
                 .px_2()
                 .pt(px(CHIP_RISE + 2.))
                 .pb_1p5()
@@ -100,6 +101,9 @@ pub fn frame(
                 .rounded_lg()
                 .border_1()
                 .border_color(tint(accent, 0.45))
+                // The edge brightens under the pointer (no fade: GPUI styles
+                // switch at once).
+                .hover(|card| card.border_color(tint(accent, 0.8)))
                 .bg(tint(accent, 0.05))
                 .when(!collapsed, |d| d.children(body)),
         )

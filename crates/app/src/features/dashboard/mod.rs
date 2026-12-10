@@ -6,6 +6,7 @@
 //! Configurable: the gear button opens a card picker; each choice takes
 //! effect live. Events are handled by the workspace (`ensure_sidebar_dashboard`).
 
+pub mod files_card;
 pub mod live;
 pub mod panels;
 pub mod rdd_layers;
