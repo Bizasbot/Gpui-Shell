@@ -6,6 +6,7 @@
 //! Configurable: the gear button opens a card picker; each choice takes
 //! effect live. Events are handled by the workspace (`ensure_sidebar_dashboard`).
 
+pub mod live;
 pub mod panels;
 pub mod rdd_layers;
 pub mod switches;
@@ -78,6 +79,8 @@ pub struct DashboardDock {
     rail: Option<(Instant, Arc<RailData>)>,
     /// A reading is being made on a background thread.
     rail_loading: bool,
+    /// Times the ODD phase for its clock.
+    phase: live::Since,
     /// The TODO list is out of its window.
     todo_expanded: bool,
     /// The RDD layers card is open.
@@ -99,6 +102,7 @@ impl Default for DashboardDock {
             collapsed: ["TODO".to_string()].into_iter().collect(),
             rail: None,
             rail_loading: false,
+            phase: live::Since::default(),
             todo_expanded: false,
             rdd_layers_open: false,
             rows: OpenRows::default(),
@@ -301,6 +305,13 @@ impl Render for DashboardDock {
                     }),
                 )
             });
+        let phase = session
+            .as_ref()
+            .and_then(|s| s.read(cx).dashboard_phase());
+        let phase_elapsed_ms = self
+            .phase
+            .observe(phase.as_deref(), Instant::now())
+            .map(|d| d.as_millis() as u64);
         let weak_todo = cx.entity().downgrade();
         let mut rail_ui = RailUi {
             rows: self.rows.clone(),
@@ -312,6 +323,7 @@ impl Render for DashboardDock {
             headers,
             rdd_layers: layers_card,
             odd_on: self.odd_enabled,
+            phase_elapsed_ms,
             todo_expanded: self.todo_expanded,
             on_todo: Rc::new(move |_: &mut Window, cx: &mut App| {
                 let _ = weak_todo.update(cx, |dock, cx| dock.toggle_todo(cx));

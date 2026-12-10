@@ -161,7 +161,12 @@ pub fn text_row(label: String, value: String) -> AnyElement {
 }
 
 /// A row whose value is built from several pieces.
-pub fn rich_row(id: &'static str, label: &str, pieces: Vec<AnyElement>) -> AnyElement {
+pub fn rich_row(id: impl Into<ElementId>, label: &str, pieces: Vec<AnyElement>) -> AnyElement {
+    row_box(id, label, pieces).into_any_element()
+}
+
+/// [`rich_row`] before it is erased, for rows that add their own styling.
+pub fn row_box(id: impl Into<ElementId>, label: &str, pieces: Vec<AnyElement>) -> Stateful<Div> {
     h_flex()
         .id(id)
         .items_center()
@@ -172,7 +177,6 @@ pub fn rich_row(id: &'static str, label: &str, pieces: Vec<AnyElement>) -> AnyEl
         .text_xs()
         .child(label_cell(label.to_string()))
         .child(pieces_cell(pieces))
-        .into_any_element()
 }
 
 fn pieces_cell(pieces: Vec<AnyElement>) -> Div {

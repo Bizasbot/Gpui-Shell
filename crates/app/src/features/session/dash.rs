@@ -17,6 +17,7 @@ use gentle_core::rail_data::fmt_tokens;
 use super::SessionView;
 use crate::features::dashboard::panels::Row;
 use crate::features::dashboard::rail_card;
+use crate::features::dashboard::live;
 use crate::features::dashboard::todo_window;
 use crate::features::dashboard::rdd_layers::{Layer, layers};
 use crate::features::dashboard::rail_ui::{self, RailUi};
@@ -120,6 +121,12 @@ impl SessionView {
             .review()
             .confirmation()
             .map(|c| (c.enabled, c.title.clone(), c.message.clone()))
+    }
+
+    /// The ODD phase label, while a turn is live and the feed reports one.
+    pub(crate) fn dashboard_phase(&self) -> Option<String> {
+        let phase = self.desktop.sections().phase_label();
+        phase.filter(|_| self.dashboard_turn_live()).map(str::to_string)
     }
 
     /// Flip RDD in the scope that actually decides the effective state: a
@@ -239,24 +246,23 @@ impl SessionView {
         }
 
         // ODD card: the current phase from the session feed.
+        let odd_accent = card_accent("ODD");
+        let mut odd_custom = Vec::new();
         let odd = if !rail_ui.odd_on {
             vec![("—".into(), "desactivado".into())]
         } else if turn_live {
-            vec![
-                (
-                    "fase".into(),
-                    sections
-                        .phase_label()
-                        .map(|s| s.to_string())
-                        .unwrap_or_else(|| "espera".into()),
-                ),
-                (
-                    "odd".into(),
-                    activity
-                        .map(|a| a.label.clone())
-                        .unwrap_or_else(|| "sin actividad reportada".into()),
-                ),
-            ]
+            let mut phase = vec![
+                live::orb(odd_accent, rail_ui.reduce_motion),
+                rail_card::text(sections.phase_label().unwrap_or("espera")),
+            ];
+            phase.extend(rail_ui.phase_elapsed_ms.map(live::live_clock));
+            odd_custom.push(rail_card::rich_row("dash-odd-phase", "fase", phase));
+            vec![(
+                "odd".into(),
+                activity
+                    .map(|a| a.label.clone())
+                    .unwrap_or_else(|| "sin actividad reportada".into()),
+            )]
         } else {
             vec![("—".into(), "sin uso".into())]
         };
@@ -290,15 +296,17 @@ impl SessionView {
         let tally = self.agents_tally();
         let helpers = self.helpers();
         let active_helpers: Vec<_> = helpers.iter().filter(|h| h.is_active()).collect();
-        let mut agents: Vec<(String, String)> = Vec::new();
+        let agents_accent = card_accent("AGENTS");
+        let now = super::agents::now_ms();
+        let mut agents: Vec<AnyElement> = Vec::new();
         if tally.active > 0 || turn_live {
             let mut summary = format!("{} activos · {} hechos", tally.active, tally.done);
             if let Some(cost) = tally.cost {
                 summary.push_str(&format!(" · {}", format_cost(cost)));
             }
-            agents.push(("ayudantes".into(), summary));
+            agents.push(rail_card::text_row("ayudantes".into(), summary));
         }
-        for helper in active_helpers.iter().take(6) {
+        for (i, helper) in active_helpers.iter().take(6).enumerate() {
             let name = helper
                 .label()
                 .map(|l| l.to_string())
@@ -310,10 +318,15 @@ impl SessionView {
             } else {
                 format!("{status} · {step}")
             };
-            agents.push((name, value));
+            let mut pieces = vec![
+                live::orb(agents_accent, rail_ui.reduce_motion),
+                rail_card::text(value),
+            ];
+            pieces.extend(helper.elapsed_ms(now).map(live::live_clock));
+            agents.push(rail_card::rich_row(("dash-agent", i), &name, pieces));
         }
         if active_helpers.len() > 6 {
-            agents.push((
+            agents.push(rail_card::text_row(
                 "…".into(),
                 format!("+{} más en curso", active_helpers.len() - 6),
             ));
@@ -323,10 +336,13 @@ impl SessionView {
             && a.agents > 0
             && tally.active == 0
         {
-            agents.push(("en vivo".into(), format!("{} en curso", a.agents)));
+            agents.push(rail_card::text_row(
+                "en vivo".into(),
+                format!("{} en curso", a.agents),
+            ));
         }
         if agents.is_empty() {
-            agents.push(("—".into(), "sin uso".into()));
+            agents.push(rail_card::text_row("—".into(), "sin uso".into()));
         }
 
         // TODO card: progress bar + live task list.
@@ -346,17 +362,27 @@ impl SessionView {
         let todo_items: Vec<(String, String)> = all_todo
             .into_iter()
             .filter(|(s, _)| is_open_todo(s))
-            .map(|(s, title)| (status_es(&s), title))
             .collect();
         let todo_card = if !todo_items.is_empty() {
             let pct = (done_count as f64 / total_count as f64) * 100.0;
             let label = format!("{}% · {}/{}", pct.round() as i64, done_count, total_count);
             let label_clone = label.clone();
+            let accent = card_accent("TODO");
             let list = todo_items
                 .into_iter()
-                .map(|(status, title)| rail_card::text_row(status, title))
+                .enumerate()
+                .map(|(i, (status, title))| {
+                    if !live::is_running(&status) {
+                        return rail_card::text_row(status_es(&status), title);
+                    }
+                    let pieces = vec![
+                        live::orb(accent, rail_ui.reduce_motion),
+                        rail_card::text(title),
+                    ];
+                    let row = rail_card::row_box(("dash-todo-cur", i), &status_es(&status), pieces);
+                    live::current_wash(row, accent, rail_ui.reduce_motion)
+                })
                 .collect();
-            let accent = card_accent("TODO");
             DashCard {
                 title: "TODO",
                 accent,
@@ -423,7 +449,7 @@ impl SessionView {
                 accent: card_accent("ODD"),
                 progress: None,
                 rows: odd,
-                custom: Vec::new(),
+                custom: odd_custom,
             },
             DashCard {
                 title: "RDD",
@@ -436,8 +462,8 @@ impl SessionView {
                 title: "AGENTS",
                 accent: card_accent("AGENTS"),
                 progress: None,
-                rows: agents,
-                custom: Vec::new(),
+                rows: Vec::new(),
+                custom: agents,
             },
             todo_card,
             DashCard {

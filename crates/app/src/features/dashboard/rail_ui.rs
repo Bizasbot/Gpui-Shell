@@ -35,6 +35,8 @@ pub struct RailUi {
     /// ODD is turned on; off, its card only says so.
     pub odd_on: bool,
     /// The TODO list shows every row instead of a window.
+    /// How long the ODD phase has been the same, for its clock.
+    pub phase_elapsed_ms: Option<u64>,
     pub todo_expanded: bool,
     pub on_todo: rail_card::OnAction,
 }
