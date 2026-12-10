@@ -191,8 +191,10 @@ pub(super) fn replace_running_exe(target: &Path, new: &Path) -> io::Result<()> {
     let moved = retry_locked(5, pause, || fs::rename(new, target))
         .or_else(|_| retry_locked(5, pause, || fs::copy(new, target).map(drop)));
     if let Err(error) = moved {
-        let _ = fs::remove_file(target);
-        fs::rename(&old, target)?;
+        let _ = retry_locked(5, pause, || fs::remove_file(target));
+        // Put the running exe back; report the original failure either way.
+        retry_locked(5, pause, || fs::rename(&old, target))
+            .map_err(|rollback| io::Error::new(error.kind(), format!("{error}; restoring the previous exe also failed: {rollback}")))?;
         return Err(error);
     }
     Ok(())

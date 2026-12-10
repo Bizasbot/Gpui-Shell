@@ -369,7 +369,7 @@ impl SessionView {
         } else {
             Vec::new()
         };
-        let done_count = all_todo.iter().filter(|(s, _)| s == "done").count();
+        let done_count = all_todo.iter().filter(|(s, _)| !is_open_todo(s)).count();
         let total_count = all_todo.len();
         // Only open items are listed; finished ones just count in the bar.
         let todo_items: Vec<(String, String)> = all_todo
@@ -462,12 +462,12 @@ impl SessionView {
     }
 }
 
-/// Accent color per card, matching Gentleman-Terminal's rail.
 /// Todo states that are not finished yet.
 fn is_open_todo(status: &str) -> bool {
     !matches!(status, "done" | "dropped" | "cancelled" | "completed")
 }
 
+/// Accent color per card, matching Gentleman-Terminal's rail.
 fn card_accent(title: &str) -> Hsla {
     match title {
         "SESSION" => rgb(0xD946EF).into(), // rosa/magenta
