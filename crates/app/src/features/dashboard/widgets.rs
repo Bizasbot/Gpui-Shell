@@ -1,8 +1,3 @@
-#![allow(
-    dead_code,
-    reason = "the usage, projects, memory, mcp and skills panels (next tasks) use these"
-)]
-
 //! Small pieces shared by the rail's cards and detail panels, in the look of
 //! Gentleman Terminal's rail: dark panel ground, 1 px muted borders,
 //! monospace figures and the card accents. Pure decisions (which cell of a
@@ -15,7 +10,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use gentle_core::rail_data::meter::{meter_cells, spark_bars};
+use gentle_core::rail_data::meter::meter_cells;
 use gentle_core::rail_data::period::PeriodKey;
 
 use crate::shared::ui;
@@ -87,11 +82,6 @@ pub fn meter(percent: f64, cells: usize, min_one: bool) -> Div {
     )
 }
 
-/// The gold pill that carries a cost.
-pub fn gold_pill(text: impl Into<SharedString>) -> Div {
-    ui::chip(text, ui::warning()).flex_shrink_0()
-}
-
 /// Track and knob of the rail's small on/off switch.
 const SWITCH_W: f32 = 20.;
 const SWITCH_H: f32 = 10.;
@@ -149,27 +139,6 @@ pub fn switch(
                 .rounded_full()
                 .bg(knob),
         )
-}
-
-/// A bar sparkline: one bar per value, the highest one in `accent`, the rest
-/// softer. `height` is the sparkline's own height.
-pub fn sparkline(values: &[f64], accent: Hsla, height: Pixels) -> Div {
-    h_flex()
-        .items_end()
-        .gap(px(1.))
-        .h(height)
-        .children(spark_bars(values).into_iter().map(|bar| {
-            div()
-                .flex_1()
-                .min_w(px(2.))
-                .h(relative(bar.height as f32 / 100.))
-                .rounded_t_sm()
-                .bg(if bar.peak {
-                    accent
-                } else {
-                    accent.opacity(0.45)
-                })
-        }))
 }
 
 /// A framed figure with its caption (and an optional line under it).

@@ -153,6 +153,12 @@ impl SessionView {
         self.request_review_mode(target, scope, cx);
     }
 
+    /// What this session has spent so far: the cost the composer's usage chip
+    /// shows; `None` while it is zero.
+    pub(crate) fn dashboard_session_cost(&self) -> Option<f64> {
+        Some(self.usage.cost).filter(|c| *c > 0.0)
+    }
+
     /// A turn is running or waiting on the user right now.
     fn dashboard_turn_live(&self) -> bool {
         self.is_running() || self.needs_you()
@@ -575,17 +581,20 @@ fn rail_rows(rail: Option<&RailData>, project: &str, rail_ui: &mut RailUi) -> Ve
     };
     rows.push(rail_ui.row(Row::Memory, "memoria", pieces));
 
-    let pieces = match rail.and_then(|r| r.mcp_servers) {
-        Some(n) => {
-            let mut pieces = vec![rail_card::text(format!("{n} configurados"))];
-            pieces.extend((0..n.min(12)).map(|_| rail_card::dot(ui::muted())));
-            pieces
-        }
-        None => placeholder_pieces(loading),
+    let pieces = match rail_ui.mcp_head.take() {
+        Some(live) => live,
+        None => match rail.and_then(|r| r.mcp_servers) {
+            Some(n) => {
+                let mut pieces = vec![rail_card::text(format!("{n} configurados"))];
+                pieces.extend((0..n.min(12)).map(|_| rail_card::dot(ui::muted())));
+                pieces
+            }
+            None => placeholder_pieces(loading),
+        },
     };
     rows.push(rail_ui.row(Row::Mcp, "mcp", pieces));
 
-    let pieces = match rail.and_then(|r| r.skills) {
+    let pieces = match rail_ui.skills_counts.or(rail.and_then(|r| r.skills)) {
         Some(c) => vec![rail_card::text(format!(
             "{} instaladas · {} activas · {} usadas",
             c.installed, c.active, c.used

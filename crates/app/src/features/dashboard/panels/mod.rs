@@ -23,7 +23,7 @@
 //!   dock.panels.<name>.field = …; cx.notify(); })` (the closure edits the
 //!   panel's own `State`, which is a private-field-visible child of the
 //!   dock), and `cx.spawn` for work off the UI thread (a probe, a file read).
-//! * [`super::widgets`] for period chips, meters, pills, switches, sparklines,
+//! * [`super::widgets`] for period chips, meters, switches,
 //!   section headers and stat cards; `crate::shared::ui` for tokens.
 //!
 //! A panel never touches `mod.rs`, `dash.rs` or another panel's state. All
@@ -142,7 +142,6 @@ pub fn chevron_turn(open: bool, t: f32) -> f32 {
 }
 
 /// What a panel may read (see the module docs).
-#[allow(dead_code, reason = "read by the panels as T2b-d write them")]
 pub struct PanelCtx<'a> {
     /// The cached rail reading; `None` while the first one is loading.
     pub rail: Option<&'a RailData>,
@@ -150,6 +149,9 @@ pub struct PanelCtx<'a> {
     pub project: &'a str,
     /// Animations are off (the system's reduced motion).
     pub reduce_motion: bool,
+    /// What the running session has spent so far (the figure beside the
+    /// composer's send button); `None` while it has spent nothing.
+    pub session_cost: Option<f64>,
 }
 
 /// The persistent state of every panel, held by the dock.

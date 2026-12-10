@@ -38,6 +38,12 @@ pub struct RailUi {
     pub reduce_motion: bool,
     /// Built panels of the open rows, taken by the row that shows them.
     pub details: HashMap<Row, AnyElement>,
+    /// The mcp row's live pieces (dot, "N/M conectados", pips, ⚡), taken
+    /// by the row; `None` until the server list is known.
+    pub mcp_head: Option<Vec<AnyElement>>,
+    /// The skills as the open SKILLS panel counts them; `None` until it has
+    /// read them (the row then shows the rail's reading).
+    pub skills_counts: Option<gentle_core::rail_data::skill_usage::Counts>,
     /// Pieces for a card's top edge (the ODD and RDD switches), by title.
     pub headers: HashMap<&'static str, AnyElement>,
     /// The RDD layers card, built while its caret has it open.

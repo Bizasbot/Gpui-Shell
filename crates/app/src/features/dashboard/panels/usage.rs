@@ -18,7 +18,8 @@ use gentle_core::rail_data::fmt_tokens;
 use gentle_core::rail_data::meter::{bar_pct, meter_cells, spark_bars};
 use gentle_core::rail_data::period::PeriodKey;
 use gentle_core::rail_data::usage::report::{
-    Detail, ProjectOrder, money, percent, sum_named, tokens_per_dollar, top_projects, total_cost,
+    Detail, ProjectOrder, money, percent, session_note, sum_named, tokens_per_dollar, top_projects,
+    total_cost,
 };
 use gentle_core::rail_data::usage::{self, FileUsage};
 use gpui_kit::component::{h_flex, v_flex};
@@ -261,7 +262,7 @@ fn feed_of(dock: &mut DashboardDock) -> &mut Feed {
 }
 
 /// The panel's body.
-pub fn render(state: &mut State, _ctx: &PanelCtx, cx: &mut Context<DashboardDock>) -> AnyElement {
+pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>) -> AnyElement {
     let Some(detail) = state.feed.poll(cx, feed_of) else {
         return reading();
     };
@@ -521,8 +522,17 @@ pub fn render(state: &mut State, _ctx: &PanelCtx, cx: &mut Context<DashboardDock
             .child(day_bars(&detail));
     }
 
-    body.child(dim(source_note(&detail)).mt_1())
-        .into_any_element()
+    // The session's share is against the whole period, every provider: the
+    // logs do not say which provider the running session uses.
+    let footer = [
+        session_note(ctx.session_cost, total_cost(&period.total)),
+        Some(source_note(&detail)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" · ");
+    body.child(dim(footer).mt_1()).into_any_element()
 }
 
 /// The cost-per-day sparkline: the highest day in the rail's pink, the

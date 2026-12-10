@@ -316,6 +316,7 @@ impl Render for DashboardDock {
             rail: rail.as_deref(),
             project: &project,
             reduce_motion,
+            session_cost: session.as_ref().and_then(|s| s.read(cx).dashboard_session_cost()),
         };
         let accent = rail_card::accent("SESSION");
         for row in Row::ALL {
@@ -323,6 +324,16 @@ impl Render for DashboardDock {
                 details.insert(row, self.panels.render(row, &ctx, accent, cx));
             }
         }
+        // The server list (and its "conectar al iniciar" connection) is
+        // kept once per render; the SESSION row reads the same state.
+        let mcp_head = session.as_ref().and_then(|s| {
+            let folder = s.read(cx).cwd().clone();
+            self.panels.mcp.sync(&folder, cx);
+            self.panels.mcp.head_pieces(cx.entity().downgrade())
+        });
+        let skills_counts = rail
+            .as_deref()
+            .and_then(|r| self.panels.skills.counts(&r.folder));
         let weak_rows = cx.entity().downgrade();
         let flip = |emit: fn(&mut Context<Self>)| {
             let weak = cx.entity().downgrade();
@@ -377,6 +388,8 @@ impl Render for DashboardDock {
             }),
             reduce_motion,
             details,
+            mcp_head,
+            skills_counts,
             headers,
             rdd_layers: layers_card,
             odd_on: self.odd_enabled,

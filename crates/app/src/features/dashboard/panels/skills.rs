@@ -14,7 +14,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use gentle_core::rail_data::skill_usage::{self, Hit};
+use gentle_core::rail_data::skill_usage::{self, Counts, Hit};
 use gentle_core::rail_data::skills::discover::{discover, project_of};
 use gentle_core::rail_data::skills::scope::{self, Scope, effective_off_project};
 use gentle_core::rail_data::skills::view::{
@@ -116,6 +116,23 @@ impl State {
             .get(&(scope, row.path.clone()))
             .copied()
             .unwrap_or_else(|| view::on_in(row, scope))
+    }
+
+    /// The SESSION row's three numbers as this panel counts them (the
+    /// switches as the user sees them, in the scope shown), so the row and
+    /// the panel never disagree; `None` until a reading for `folder` is in.
+    pub fn counts(&self, folder: &Path) -> Option<Counts> {
+        let report = self
+            .report
+            .as_ref()
+            .filter(|_| self.folder.as_deref() == Some(folder))?;
+        let scope = self.scope();
+        let now = now_secs();
+        Some(Counts {
+            installed: report.rows.len(),
+            active: report.rows.iter().filter(|r| self.on_in(r, scope)).count(),
+            used: report.rows.iter().filter(|r| view::is_used(r, now)).count(),
+        })
     }
 
     /// Takes a finished reading. Asked-for states are dropped once the

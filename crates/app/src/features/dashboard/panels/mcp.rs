@@ -45,10 +45,6 @@ const TTL: Duration = Duration::from_secs(60);
 const WATCH_EVERY: Duration = Duration::from_secs(5);
 const WATCH_TIMES: u32 = 36;
 /// Pips the SESSION row draws before the count says the rest.
-#[allow(
-    dead_code,
-    reason = "the SESSION row (dash.rs) calls this once T2d wires it"
-)]
 const MAX_PIPS: usize = 12;
 
 /// File (in the app's data folder) that keeps the "conectar al iniciar"
@@ -116,10 +112,6 @@ fn env_for(folder: Option<PathBuf>) -> Env {
     }
 }
 
-#[allow(
-    dead_code,
-    reason = "the SESSION row (dash.rs) calls this once T2d wires it"
-)]
 fn tone_color(tone: Tone) -> Hsla {
     match tone {
         Tone::Dim => ui::muted(),
@@ -400,10 +392,6 @@ impl State {
     /// The pieces of the SESSION card's mcp row: a dot, "N/M conectados", a
     /// pip per server and the ⚡ button that connects them all. `None` until
     /// the server list is known.
-    #[allow(
-        dead_code,
-        reason = "the SESSION row (dash.rs) calls this once T2d wires it"
-    )]
     pub fn head_pieces(&self, handle: WeakEntity<DashboardDock>) -> Option<Vec<AnyElement>> {
         let names = self.names();
         if names.is_empty() {
@@ -414,10 +402,6 @@ impl State {
     }
 }
 
-#[allow(
-    dead_code,
-    reason = "the SESSION row (dash.rs) calls this once T2d wires it"
-)]
 fn pip_color(pip: Pip) -> Hsla {
     match pip {
         Pip::Ok => ui::success(),
@@ -427,10 +411,6 @@ fn pip_color(pip: Pip) -> Hsla {
     }
 }
 
-#[allow(
-    dead_code,
-    reason = "the SESSION row (dash.rs) calls this once T2d wires it"
-)]
 fn head_elements(view: &HeadView, handle: WeakEntity<DashboardDock>) -> Vec<AnyElement> {
     let mut pieces = vec![
         rail_card::dot(tone_color(view.dot)),
