@@ -7,6 +7,7 @@
 
 pub mod mcp;
 pub mod memory;
+pub mod skills;
 pub mod usage;
 
 /// `8.00 B`, `3.4 M`, `12.5 K` or the plain count: how the rail writes tokens.
