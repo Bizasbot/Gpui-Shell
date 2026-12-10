@@ -26,6 +26,7 @@ pub mod genui;
 pub mod git;
 pub mod glass;
 pub mod header_layout;
+pub mod hero_activity;
 pub mod hydration;
 pub mod ides;
 pub mod input_style;
