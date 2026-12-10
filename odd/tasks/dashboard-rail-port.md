@@ -11,6 +11,7 @@ Port the rich right "rail" of Gentleman Terminal into the native GPUI Dashboard 
 - S5: Real data, read natively in Rust (no dependency on Gentleman Terminal running): session logs for usage, engram for memory, MCP config probe, skills directories.
 - S7: "quiero que le implemente todos los efectos y que tengan todas las interacciones que actualmente tiene el panel en esta terminal y implementalo en la nueva terminal gpui" Every effect (hover, animation, glow, transitions, toggles, tooltips) and every interaction of the current rail (expand/collapse, click include/exclude providers, period filters hoy/7d/30d/total, costo/tokens switch, ODD/RDD switches, MCP connect all / per-server reprobe, skills filters/toggles, tabs Files/Changes, etc.) is reproduced natively. Exhaustive inventory: T0.
 - S8: "sobre todo todo debe de estar en espanol" Every user-visible string of the panel (titles, row labels, buttons, tooltips, placeholders, states such as done/waiting, update footer, popovers) is in Spanish. Code, identifiers and commits stay in English.
+- S9: "necesito que el diseno de alan sea totalmente un diseno vivo quiero que toda la sesion del diseno sea 100% interactivo y que desde el momento que ventanas que se encuentren procesando o implementando o en uso debe de activarse todos los movimientos de efectos que pueden ser todos los efectivos de movimientos que tu consideres que valla en contexto de lo que se este conastruyendo en la ventanas abiertas en la terminal" The hero (Alan scene) is a LIVE, interactive scene: it reacts to ALL open windows/sessions of the terminal (processing, implementing, in use), and its motion effects are chosen by context of what is actually being built there.
 - S6: Delivery by tranches (user choice): 1) SESSION card rows + rail style; 2) detail panels; 3) hero + version badge.
 
 ## Tasks
@@ -22,6 +23,7 @@ Port the rich right "rail" of Gentleman Terminal into the native GPUI Dashboard 
 - T2c (S4,S5,S7,S8): MEMORIA + SKILLS panels (`panels/memory.rs`, `panels/skills.rs`, skill toggle persistence). Commit: pending.
 - T2d (S4,S5,S7,S8): MCP panel with live probe (`panels/mcp.rs`) + mcp row "N/M conectados" and pips. Commit: pending.
 - T3 (S1,S6): hero banner + version badge. Commit: pending.
+- T5 (S9,S7,S8): live interactive hero (replaces the pre-rendered 10 fps frames of T3): aggregated activity of all windows -> scene effects by context, hover/click interactions, reduced-motion respected. Commit: pending.
 - T4 (S2): `cargo build --profile dist -p gentle-shell-gpui`, install into the running app, report truthfully. Commit: pending.
 
 ## Log
@@ -30,4 +32,6 @@ Port the rich right "rail" of Gentleman Terminal into the native GPUI Dashboard 
 - L2: "el panel debe de crearlo en esta terminal" (image: Gentle Shell GPUI window with the plain Dashboard on the right).
 - L4: "quiero que le implemente todos los efectos y que tengan todas las interacciones que actualmente tiene el panel en esta terminal y implementalo en la nueva terminal gpui"
 - L5: "sobre todo todo debe de estar en espanol"
+- L6: "no quiero que me muestre esta informacion en el panel" (image: the line "sesion activa . v0.1.30" under the hero) -> removed, commit 286e73f.
+- L7: "necesito que el diseno de alan sea totalmente un diseno vivo quiero que toda la sesion del diseno sea 100% interactivo y que desde el momento que ventanas que se encuentren procesando o implementando o en uso debe de activarse todos los movimientos de efectos ... en contexto de lo que se este conastruyendo en la ventanas abiertas en la terminal"
 - L3: user decisions: write in the GPUI repo authorized (own branch, commits per unit); data read directly in Rust; delivery by tranches.
