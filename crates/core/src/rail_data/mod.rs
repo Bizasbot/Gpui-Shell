@@ -7,6 +7,7 @@
 
 pub mod mcp;
 pub mod memory;
+pub mod skill_usage;
 pub mod skills;
 pub mod usage;
 
