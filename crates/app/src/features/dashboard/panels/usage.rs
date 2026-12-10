@@ -262,8 +262,302 @@ fn feed_of(dock: &mut DashboardDock) -> &mut Feed {
 
 /// The panel's body.
 pub fn render(state: &mut State, _ctx: &PanelCtx, cx: &mut Context<DashboardDock>) -> AnyElement {
-    match state.feed.poll(cx, feed_of) {
-        Some(_) => super::placeholder(),
-        None => reading(),
+    let Some(detail) = state.feed.poll(cx, feed_of) else {
+        return reading();
+    };
+    let period = detail.report.period(state.period);
+    let known: HashSet<&str> = period.providers.iter().map(|p| p.name.as_str()).collect();
+    state.off.retain(|name| known.contains(name.as_str()));
+    let kept: Vec<_> = period
+        .providers
+        .iter()
+        .filter(|p| !state.off.contains(&p.name))
+        .collect();
+    let agg = sum_named(kept.iter().copied());
+    let all_on = state.off.is_empty();
+    let cost = total_cost(&agg);
+    let handle = weak(cx);
+    let gold = gold();
+
+    let on_pick: OnPick<PeriodKey> = {
+        let handle = handle.clone();
+        Rc::new(move |key, _, cx| {
+            let _ = handle.update(cx, |dock, cx| {
+                dock.panels.usage.period = key;
+                cx.notify();
+            });
+        })
+    };
+
+    let cards = h_flex()
+        .gap_1p5()
+        .child(widgets::stat_card(
+            "TOKENS",
+            fmt_tokens(agg.tok),
+            Some(
+                if agg.tok > 0.0 && cost > 0.0 {
+                    tokens_per_dollar(agg.tok, cost)
+                        .map(|t| format!("≈ {t} tok por $"))
+                        .unwrap_or_default()
+                } else {
+                    "sin precio".to_string()
+                }
+                .into(),
+            ),
+            ui::fg(),
+        ))
+        .child(widgets::stat_card(
+            "COSTO",
+            if cost > 0.0 {
+                money(cost)
+            } else {
+                "—".to_string()
+            },
+            Some(
+                if all_on {
+                    "todos los proveedores".to_string()
+                } else {
+                    format!("{} de {} proveedores", kept.len(), period.providers.len())
+                }
+                .into(),
+            ),
+            gold,
+        ));
+
+    let max_cost = period
+        .providers
+        .iter()
+        .map(|p| total_cost(&p.agg))
+        .fold(0.0001_f64, f64::max);
+    let only_one = kept.len() == 1;
+    let providers = v_flex().children(period.providers.iter().enumerate().map(|(i, p)| {
+        let on = !state.off.contains(&p.name);
+        let locked = on && only_one;
+        let name = p.name.clone();
+        let handle = handle.clone();
+        let tip: SharedString = if locked {
+            "Es el último proveedor incluido: no se puede excluir".into()
+        } else if on {
+            format!("Excluir {} de las sumas", p.name).into()
+        } else {
+            format!("Incluir {} en las sumas", p.name).into()
+        };
+        h_flex()
+            .id(("usage-provider", i))
+            .gap_1p5()
+            .items_center()
+            .px_1()
+            .py(px(1.))
+            .rounded_sm()
+            .font_family(ui::mono())
+            .text_size(rems(11. / 16.))
+            .text_color(provider_color(&p.name))
+            .tab_stop(true)
+            .when(!on, |d| d.opacity(0.38))
+            .when(locked, |d| d.cursor(CursorStyle::OperationNotAllowed))
+            .when(!locked, |d| d.cursor_pointer())
+            .hover(|d| d.bg(ui::surface_hover()))
+            .focus_visible(|d| d.bg(ui::surface_hover()))
+            .tooltip(move |window, cx| ui::tooltip(tip.clone()).build(window, cx))
+            .on_click(move |_, _, cx| {
+                if locked {
+                    return;
+                }
+                let name = name.clone();
+                let _ = handle.update(cx, |dock, cx| {
+                    let off = &mut dock.panels.usage.off;
+                    if !off.remove(&name) {
+                        off.insert(name);
+                    }
+                    cx.notify();
+                });
+            })
+            .child(
+                div()
+                    .w(px(84.))
+                    .flex_shrink_0()
+                    .truncate()
+                    .child(p.name.to_uppercase()),
+            )
+            .child(widgets::meter(
+                f64::from(bar_pct(total_cost(&p.agg), max_cost)),
+                8,
+                true,
+            ))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_right()
+                    .text_color(ui::muted())
+                    .child(fmt_tokens(p.agg.tok)),
+            )
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_color(gold)
+                    .child(p.agg.cost_text().unwrap_or_else(|| "—".into())),
+            )
+    }));
+
+    let values = [agg.input, agg.output, agg.cache_read, agg.cache_write];
+    let io_max = values.iter().copied().fold(1.0_f64, f64::max);
+    let by_type = v_flex().children(TOKEN_TYPES.iter().zip(values).map(|((label, color), v)| {
+        h_flex()
+            .gap_1p5()
+            .items_center()
+            .px_1()
+            .font_family(ui::mono())
+            .text_size(rems(11. / 16.))
+            .child(
+                div()
+                    .w(px(84.))
+                    .flex_shrink_0()
+                    .text_color(ui::muted())
+                    .child(*label),
+            )
+            .child(tinted_meter(
+                f64::from(bar_pct(v, io_max)),
+                8,
+                rgb(*color).into(),
+            ))
+            .child(div().flex_1().min_w_0().text_right().child(fmt_tokens(v)))
+            .child(
+                dim(percent(v, agg.tok).map_or("—".to_string(), |p| format!("{p}%")))
+                    .w(px(34.))
+                    .text_right(),
+            )
+    }));
+
+    let mut body = v_flex()
+        .gap_1()
+        .child(dim("todas las sesiones · proyectos · proveedores"))
+        .child(widgets::period_chips(
+            "usage-period",
+            state.period,
+            gold,
+            on_pick,
+        ))
+        .child(cards)
+        .child(section(
+            "POR PROVEEDOR",
+            Some(dim("clic = incluir / excluir").into_any_element()),
+        ))
+        .child(providers)
+        .child(section("TOKENS POR TIPO", None))
+        .child(by_type)
+        .child(section(
+            "POR PROYECTO",
+            Some(
+                dim(if all_on {
+                    "costo"
+                } else {
+                    "con todos los proveedores"
+                })
+                .into_any_element(),
+            ),
+        ));
+
+    // The logs give the project split for the period as a whole, not per
+    // provider: it is drawn only with every provider on.
+    if all_on {
+        let (top, rest) = top_projects(&period.projects, ProjectOrder::Cost, SHOWN_PROJECTS);
+        let max = top
+            .iter()
+            .map(|p| total_cost(&p.agg))
+            .fold(0.0001_f64, f64::max);
+        body = body.child(
+            v_flex()
+                .children(top.iter().map(|p| {
+                    h_flex()
+                        .gap_1p5()
+                        .items_center()
+                        .px_1()
+                        .font_family(ui::mono())
+                        .text_size(rems(11. / 16.))
+                        .child(div().flex_1().min_w_0().truncate().child(p.name.clone()))
+                        .child(widgets::meter(
+                            f64::from(bar_pct(total_cost(&p.agg), max)),
+                            10,
+                            true,
+                        ))
+                        .child(
+                            div()
+                                .flex_shrink_0()
+                                .text_color(gold)
+                                .child(p.agg.cost_text().unwrap_or_else(|| "—".into())),
+                        )
+                }))
+                .when(rest > 0, |d| d.child(dim(format!("+{rest} más")).px_1())),
+        );
     }
+
+    let rate = detail.daily_rate(state.period, cost);
+    let rate_note = rate.map(|r| {
+        let days = detail.period_days(state.period).unwrap_or(0);
+        div()
+            .id("usage-rate")
+            .text_size(rems(10. / 16.))
+            .text_color(ui::muted())
+            .tooltip(move |window, cx| {
+                ui::tooltip(format!(
+                    "promedio de {days} días del período (UTC), con o sin actividad"
+                ))
+                .build(window, cx)
+            })
+            .child(format!("ritmo ≈ {} /día", money(r)))
+            .into_any_element()
+    });
+    if detail.days.is_empty() {
+        if rate_note.is_some() {
+            body = body.child(section("RITMO", rate_note));
+        }
+    } else {
+        body = body
+            .child(section(
+                &format!("COSTO · últimos {} días con uso", detail.days.len()),
+                rate_note,
+            ))
+            .child(day_bars(&detail));
+    }
+
+    body.child(dim(source_note(&detail)).mt_1())
+        .into_any_element()
+}
+
+/// The cost-per-day sparkline: the highest day in the rail's pink, the
+/// others softer, each with its own tooltip.
+fn day_bars(detail: &Detail) -> Div {
+    let pink: Hsla = rgb(0xFF4F9A).into();
+    let costs: Vec<f64> = detail.days.iter().map(|d| d.cost).collect();
+    h_flex().items_end().gap(px(2.)).h(px(42.)).children(
+        spark_bars(&costs)
+            .into_iter()
+            .zip(&detail.days)
+            .enumerate()
+            .map(|(i, (bar, day))| {
+                let tip: SharedString = format!(
+                    "{} · {} · {} tok",
+                    day.day,
+                    money(day.cost),
+                    fmt_tokens(day.tok)
+                )
+                .into();
+                div()
+                    .id(("usage-day", i))
+                    .flex_1()
+                    .h_full()
+                    .flex()
+                    .items_end()
+                    .tooltip(move |window, cx| ui::tooltip(tip.clone()).build(window, cx))
+                    .child(
+                        div()
+                            .w_full()
+                            .min_h(px(2.))
+                            .h(relative(bar.height as f32 / 100.))
+                            .rounded_t_sm()
+                            .bg(if bar.peak { pink } else { pink.opacity(0.5) }),
+                    )
+            }),
+    )
 }
