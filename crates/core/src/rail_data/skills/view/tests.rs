@@ -129,7 +129,7 @@ fn the_usage_bar_is_scaled_to_the_most_used_skill_and_zero_stays_empty() {
 
 #[test]
 fn texts_for_the_header_and_the_differing_counter() {
-    let rows = vec![row("a", 1, Some(NOW)), row("b", 0, None)];
+    let rows = [row("a", 1, Some(NOW)), row("b", 0, None)];
     assert_eq!(
         summary(2, 1, 1),
         "2 instaladas · 1 activas · 1 usadas (leídas en 7 días)"
