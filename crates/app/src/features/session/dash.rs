@@ -184,6 +184,18 @@ impl SessionView {
             || self.helpers().iter().any(|h| h.is_active())
     }
 
+    /// What this session is doing, for the Dashboard's animated banner.
+    pub(crate) fn hero_pulse(&self, id: u64) -> gentle_core::hero_activity::SessionPulse {
+        let helpers = self.helpers().iter().filter(|h| h.is_active()).count();
+        gentle_core::hero_activity::SessionPulse::of(
+            id,
+            &self.transcript,
+            self.needs_you(),
+            helpers,
+            self.dashboard_session_in_use(),
+        )
+    }
+
     /// Every card from the session's live reads.
     fn dashboard_cards(&self, rail: Option<&RailData>, rail_ui: &mut RailUi) -> Vec<DashCard> {
         let in_use = self.dashboard_session_in_use();

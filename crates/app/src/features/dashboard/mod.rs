@@ -96,6 +96,8 @@ pub struct DashboardDock {
     panels: Panels,
     /// The banner on top, created with the first frame.
     hero: Option<Entity<hero::HeroView>>,
+    /// Every open window's agent: the banner reacts to all of them.
+    open_sessions: Vec<Entity<SessionView>>,
     /// Which build this is, for the version badge.
     build: gentle_core::build_info::BuildInfo,
 }
@@ -118,6 +120,7 @@ impl Default for DashboardDock {
             rows: OpenRows::default(),
             panels: Panels::default(),
             hero: None,
+            open_sessions: Vec::new(),
             build: gentle_core::build_info::BuildInfo::current(),
         }
     }
@@ -151,6 +154,20 @@ impl DashboardDock {
         }
         self.session = session.as_ref().map(Entity::downgrade);
         cx.notify();
+    }
+
+    /// Every open window's agent, for the banner. Repaints only when who is
+    /// open changes (the banner reads their activity itself).
+    pub fn watch_all(&mut self, sessions: Vec<Entity<SessionView>>, cx: &mut Context<Self>) {
+        let ids = |list: &[Entity<SessionView>]| -> Vec<EntityId> {
+            let mut ids: Vec<_> = list.iter().map(Entity::entity_id).collect();
+            ids.sort();
+            ids
+        };
+        if ids(&sessions) != ids(&self.open_sessions) {
+            self.open_sessions = sessions;
+            cx.notify();
+        }
     }
 
     /// Toggle one card's visibility (S4).
@@ -447,15 +464,12 @@ impl Render for DashboardDock {
             }
         };
         let odd_label = if odd_on { "ODD: activo" } else { "ODD: inactivo" };
-        let working = session
-            .as_ref()
-            .is_some_and(|s| s.read(cx).is_running() || s.read(cx).needs_you());
-        let has_session = session.is_some();
         let hero = self
             .hero
             .get_or_insert_with(|| cx.new(|_| hero::HeroView::new()))
             .clone();
-        hero.update(cx, |hero, cx| hero.set_state(has_session, working, cx));
+        let open = &self.open_sessions;
+        hero.update(cx, |hero, cx| hero.watch(open, cx));
         v_flex()
             .id("dashboard-scroll")
             .size_full()

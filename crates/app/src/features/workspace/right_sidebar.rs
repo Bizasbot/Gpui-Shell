@@ -159,7 +159,11 @@ impl Workspace {
         };
         let dock = dock.clone();
         let session = shown.then(|| self.tab_session(cx, |_| true)).flatten();
-        dock.update(cx, |dock, cx| dock.follow(session, cx));
+        let open = if shown { self.sessions() } else { Vec::new() };
+        dock.update(cx, |dock, cx| {
+            dock.follow(session, cx);
+            dock.watch_all(open, cx);
+        });
     }
 
     /// Point the docked Agents panel at the shown tab's agent while it is on
