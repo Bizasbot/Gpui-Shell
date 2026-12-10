@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+pub mod discover;
 pub mod scope;
 pub mod view;
 
