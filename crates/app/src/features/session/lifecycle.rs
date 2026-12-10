@@ -492,6 +492,7 @@ impl SessionView {
                         this.genui_mode = genui_mode;
                         this.sync_genui_mode(cx);
                         if let Some(path) = launched {
+                            crate::features::dashboard::rail_source::register_session(&path);
                             this.session_file = Some(path);
                         }
                         this.refresh_state(cx);

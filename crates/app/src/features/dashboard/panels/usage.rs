@@ -9,7 +9,6 @@
 //! panel being closed.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -17,18 +16,18 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use gentle_core::rail_data::fmt_tokens;
 use gentle_core::rail_data::meter::{bar_pct, meter_cells, spark_bars};
 use gentle_core::rail_data::period::PeriodKey;
+use gentle_core::rail_data::usage;
 use gentle_core::rail_data::usage::report::{
     Detail, ProjectOrder, money, percent, session_note, sum_named, tokens_per_dollar, top_projects,
     total_cost,
 };
-use gentle_core::rail_data::usage::{self, FileUsage};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use pi_rpc::file_cache::{FileCache, Stamp};
 
 use super::PanelCtx;
 use crate::features::dashboard::DashboardDock;
+use crate::features::dashboard::rail_source;
 use crate::features::dashboard::widgets::{self, OnPick};
 use crate::shared::ui;
 
@@ -107,8 +106,6 @@ impl Feed {
 
 /// Process-wide: the last report, so the two panels do not both scan.
 static SHARED: Mutex<Option<(Instant, Arc<Detail>)>> = Mutex::new(None);
-/// Process-wide: a log is read again only when its size or mtime changes.
-static LOGS: FileCache<Arc<FileUsage>> = FileCache::new(16_384);
 
 fn shared_fresh() -> Option<Arc<Detail>> {
     let guard = SHARED.lock().unwrap_or_else(|e| e.into_inner());
@@ -124,42 +121,6 @@ fn now_secs() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-/// `<agent>/sessions/<project dir>/*.jsonl`, each with its folder's name.
-fn session_files(agent: &Path) -> Vec<(PathBuf, String)> {
-    let mut out = Vec::new();
-    for project in std::fs::read_dir(agent.join("sessions"))
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        let dir = project.file_name().to_string_lossy().into_owned();
-        for file in std::fs::read_dir(project.path())
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
-            let path = file.path();
-            if path.extension().is_some_and(|e| e == "jsonl") {
-                out.push((path, dir.clone()));
-            }
-        }
-    }
-    out
-}
-
-fn scan_log(path: &Path, folder: &str) -> Option<Arc<FileUsage>> {
-    let stamp = Stamp::of(path)?;
-    Some(LOGS.get_or_insert_with(path, stamp, || {
-        let bytes = std::fs::read(path).unwrap_or_default();
-        let text = String::from_utf8_lossy(&bytes);
-        Arc::new(FileUsage {
-            size: 0,
-            mtime: 0,
-            buckets: usage::scan_lines(text.lines(), folder),
-        })
-    }))
-}
-
 /// Read the logs and list prices. Blocking: call from a background thread.
 fn load() -> Arc<Detail> {
     if let Some(shared) = shared_fresh() {
@@ -169,12 +130,9 @@ fn load() -> Arc<Detail> {
     let rates = std::fs::read_to_string(agent.join("models-store.json"))
         .map(|t| usage::load_rates(&t))
         .unwrap_or_default();
-    let files: Vec<Arc<FileUsage>> = session_files(&agent)
-        .iter()
-        .filter_map(|(path, folder)| scan_log(path, folder))
-        .collect();
+    let files = rail_source::own_usage_files();
     let detail = Arc::new(Detail::build(
-        files.iter().map(|f| &**f),
+        files.iter(),
         &rates,
         &usage::day_of(now_secs()),
     ));
@@ -380,7 +338,13 @@ pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>
                     .min_w_0()
                     .gap_1p5()
                     .items_center()
-                    .child(div().flex_1().min_w_0().truncate().child(p.name.to_uppercase()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(p.name.to_uppercase()),
+                    )
                     .child(
                         div()
                             .flex_shrink_0()
@@ -414,47 +378,49 @@ pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>
 
     let values = [agg.input, agg.output, agg.cache_read, agg.cache_write];
     let io_max = values.iter().copied().fold(1.0_f64, f64::max);
-    let by_type = v_flex().gap(px(2.)).children(TOKEN_TYPES.iter().zip(values).map(|((label, color), v)| {
-        v_flex()
-            .w_full()
-            .min_w_0()
-            .px_1()
-            .font_family(ui::mono())
-            .text_size(rems(11. / 16.))
-            .child(
-                h_flex()
-                    .w_full()
-                    .min_w_0()
-                    .gap_1p5()
-                    .items_center()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_color(ui::muted())
-                            .child(*label),
-                    )
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .whitespace_nowrap()
-                            .child(fmt_tokens(v)),
-                    )
-                    .child(
-                        dim(percent(v, agg.tok).map_or("—".to_string(), |p| format!("{p}%")))
-                            .w(px(34.))
-                            .flex_shrink_0()
-                            .whitespace_nowrap()
-                            .text_right(),
-                    ),
-            )
-            .child(tinted_meter(
-                f64::from(bar_pct(v, io_max)),
-                22,
-                rgb(*color).into(),
-            ))
-    }));
+    let by_type = v_flex()
+        .gap(px(2.))
+        .children(TOKEN_TYPES.iter().zip(values).map(|((label, color), v)| {
+            v_flex()
+                .w_full()
+                .min_w_0()
+                .px_1()
+                .font_family(ui::mono())
+                .text_size(rems(11. / 16.))
+                .child(
+                    h_flex()
+                        .w_full()
+                        .min_w_0()
+                        .gap_1p5()
+                        .items_center()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_color(ui::muted())
+                                .child(*label),
+                        )
+                        .child(
+                            div()
+                                .flex_shrink_0()
+                                .whitespace_nowrap()
+                                .child(fmt_tokens(v)),
+                        )
+                        .child(
+                            dim(percent(v, agg.tok).map_or("—".to_string(), |p| format!("{p}%")))
+                                .w(px(34.))
+                                .flex_shrink_0()
+                                .whitespace_nowrap()
+                                .text_right(),
+                        ),
+                )
+                .child(tinted_meter(
+                    f64::from(bar_pct(v, io_max)),
+                    22,
+                    rgb(*color).into(),
+                ))
+        }));
 
     let mut body = v_flex()
         .gap_1()

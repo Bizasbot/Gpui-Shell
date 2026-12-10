@@ -819,6 +819,9 @@ impl SessionView {
                 this.models.thinking = state["thinkingLevel"].as_str().unwrap_or("off").to_string();
                 this.session_name = state["sessionName"].as_str().map(str::to_string);
                 this.session_file = state["sessionFile"].as_str().map(PathBuf::from);
+                if let Some(path) = &this.session_file {
+                    crate::features::dashboard::rail_source::register_session(path);
+                }
                 this.usage.auto_compaction = state["autoCompactionEnabled"].as_bool();
             }
         });
@@ -1103,6 +1106,7 @@ impl SessionView {
             }
             if switched {
                 this.reset_conversation();
+                crate::features::dashboard::rail_source::register_session(&path);
                 this.session_file = Some(path);
                 this.reset_desktop_channel();
                 this.refresh_state(cx);

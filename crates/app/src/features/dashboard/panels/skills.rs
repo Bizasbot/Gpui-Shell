@@ -11,10 +11,9 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use gentle_core::rail_data::skill_usage::{self, Counts, Hit};
+use gentle_core::rail_data::skill_usage::{self, Counts};
 use gentle_core::rail_data::skills::discover::{discover, project_of};
 use gentle_core::rail_data::skills::scope::{self, Scope, effective_off_project};
 use gentle_core::rail_data::skills::view::{
@@ -26,7 +25,6 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use pi_rpc::file_cache::{FileCache, Stamp};
 use serde_json::Value;
 
 use super::PanelCtx;
@@ -47,9 +45,6 @@ pub struct Report {
     pub project: Option<PathBuf>,
     pub agent: PathBuf,
 }
-
-/// Reads per session log, valid while the log keeps its size and mtime.
-static LOGS: FileCache<Arc<Vec<Hit>>> = FileCache::new(16_384);
 
 /// A switch of one skill in one scope.
 type Key = (Scope, String);
@@ -165,36 +160,6 @@ fn read_json(path: &Path) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// Reads of every `SKILL.md` in the agent's session logs.
-fn read_hits(agent: &Path) -> Vec<Arc<Vec<Hit>>> {
-    let mut out = Vec::new();
-    for project in std::fs::read_dir(agent.join("sessions"))
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        for file in std::fs::read_dir(project.path())
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
-            let path = file.path();
-            if path.extension().is_none_or(|e| e != "jsonl") {
-                continue;
-            }
-            let Some(stamp) = Stamp::of(&path) else {
-                continue;
-            };
-            out.push(LOGS.get_or_insert_with(&path, stamp, || {
-                let bytes = std::fs::read(&path).unwrap_or_default();
-                let text = String::from_utf8_lossy(&bytes);
-                Arc::new(text.lines().flat_map(skill_usage::scan_line).collect())
-            }));
-        }
-    }
-    out
-}
-
 /// Installed skills with their switches and reads. Blocking: call from a
 /// background thread.
 fn load(folder: &Path) -> Report {
@@ -228,8 +193,8 @@ fn load(folder: &Path) -> Report {
         };
     }
 
-    let logs = read_hits(&agent);
-    let totals = skill_usage::totals(logs.iter().flat_map(|l| l.iter()));
+    let hits = crate::features::dashboard::rail_source::own_hits();
+    let totals = skill_usage::totals(hits.iter());
     view::apply_usage(&mut rows, &totals);
     view::rank(&mut rows);
     Report {

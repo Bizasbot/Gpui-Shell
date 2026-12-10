@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gentle_core::rail_data::mcp;
 use gentle_core::rail_data::memory::{self, Memory};
+use gentle_core::rail_data::own;
 use gentle_core::rail_data::skill_usage::{self, Counts, Hit};
 use gentle_core::rail_data::skills::{self, Skill};
 use gentle_core::rail_data::usage::{self, Bucket, FileUsage, UsageReport};
@@ -30,8 +31,9 @@ const ENGRAM_TIMEOUT: Duration = Duration::from_secs(3);
 /// is a leaf).
 const SKILL_DEPTH: usize = 6;
 
-/// What one session log gave: its consumption buckets and its skill reads.
-type Scanned = Arc<(Vec<Bucket>, Vec<Hit>)>;
+/// What one session log gave: its consumption buckets, its skill reads and
+/// the moments it saved to memory.
+type Scanned = Arc<(Vec<Bucket>, Vec<Hit>, Vec<u64>)>;
 
 /// Process-wide: a log is read again only when its size or mtime changes.
 static LOGS: FileCache<Scanned> = FileCache::new(16_384);
@@ -47,6 +49,8 @@ pub struct RailData {
     /// Servers configured in `mcp.json` (not yet probed).
     pub mcp_servers: Option<usize>,
     pub skills: Option<Counts>,
+    /// `mem_save` calls this terminal's sessions made.
+    pub memory_saves: u64,
     /// The checked-out branch (or short commit when detached).
     pub branch: Option<String>,
 }
@@ -61,41 +65,98 @@ fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
-/// `<agent>/sessions/<project dir>/*.jsonl`.
-fn session_files(agent: &Path) -> Vec<(PathBuf, String)> {
-    let mut out = Vec::new();
-    for project in std::fs::read_dir(agent.join("sessions"))
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        let dir = project.file_name().to_string_lossy().into_owned();
-        for file in std::fs::read_dir(project.path())
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
-            let path = file.path();
-            if path.extension().is_some_and(|e| e == "jsonl") {
-                out.push((path, dir.clone()));
-            }
-        }
-    }
-    out
+/// A session log this terminal opened, and when it first saw it.
+#[derive(Debug, Clone)]
+pub struct OwnFile {
+    pub path: PathBuf,
+    /// The log's folder name, the project's fallback name.
+    pub folder: String,
+    /// Unix seconds: what the log recorded before is not this terminal's.
+    pub since: u64,
 }
 
-fn scan_log(path: &Path, folder: &str) -> Scanned {
-    let Some(stamp) = Stamp::of(path) else {
+/// Where the logs this terminal opened are remembered.
+fn own_store() -> Option<PathBuf> {
+    crate::shared::data_dir::app().map(|dir| dir.join("own-sessions.json"))
+}
+
+/// Remembers a session log this terminal opened. Writes on a background
+/// thread; opening the same log again changes nothing.
+pub fn register_session(file: &Path) {
+    // Tests drive sessions with made-up paths; they must not write the real registry.
+    if cfg!(test) {
+        return;
+    }
+    let Some(store) = own_store() else { return };
+    let file = file.to_path_buf();
+    std::thread::spawn(move || {
+        let _ = own::register(&store, &file, now_secs());
+    });
+}
+
+/// The existing logs this terminal opened. Everything the Dashboard counts
+/// comes from these and nothing else: the agent folder also holds the logs
+/// of every other terminal that shares it.
+pub fn own_files() -> Vec<OwnFile> {
+    let Some(store) = own_store() else {
+        return Vec::new();
+    };
+    own::load(&store)
+        .into_iter()
+        .filter(|o| o.file.is_file())
+        .map(|o| OwnFile {
+            folder: o
+                .file
+                .parent()
+                .and_then(Path::file_name)
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            path: o.file,
+            since: o.since,
+        })
+        .collect()
+}
+
+fn scan_log(own: &OwnFile) -> Scanned {
+    let Some(stamp) = Stamp::of(&own.path) else {
         return Arc::default();
     };
-    LOGS.get_or_insert_with(path, stamp, || {
-        let bytes = std::fs::read(path).unwrap_or_default();
+    LOGS.get_or_insert_with(&own.path, stamp, || {
+        let bytes = std::fs::read(&own.path).unwrap_or_default();
         let text = String::from_utf8_lossy(&bytes);
+        let since = own.since;
         Arc::new((
-            usage::scan_lines(text.lines(), folder),
-            text.lines().flat_map(skill_usage::scan_line).collect(),
+            usage::scan_lines_since(text.lines(), &own.folder, since),
+            text.lines()
+                .flat_map(skill_usage::scan_line)
+                .filter(|h| h.ts >= since)
+                .collect(),
+            text.lines()
+                .flat_map(memory::saves_in)
+                .filter(|ts| *ts >= since)
+                .collect(),
         ))
     })
+}
+
+/// Consumption of the logs this terminal opened, one entry per log.
+pub fn own_usage_files() -> Vec<FileUsage> {
+    own_files()
+        .iter()
+        .map(|o| FileUsage {
+            size: 0,
+            mtime: 0,
+            buckets: scan_log(o).0.clone(),
+        })
+        .collect()
+}
+
+/// `SKILL.md` reads of the logs this terminal opened.
+pub fn own_hits() -> Vec<Hit> {
+    own_files()
+        .iter()
+        .flat_map(|o| scan_log(o).1.clone())
+        .collect()
 }
 
 fn discover(dir: &Path, depth: usize, out: &mut Vec<Skill>) {
@@ -200,23 +261,27 @@ pub fn load(folder: &Path) -> RailData {
         .map(|t| usage::load_rates(&t))
         .unwrap_or_default();
 
-    let files = session_files(&agent);
+    let files = own_files();
     let scanned: Vec<(PathBuf, Scanned)> = files
         .iter()
-        .map(|(path, dir)| (path.clone(), scan_log(path, dir)))
+        .map(|o| (o.path.clone(), scan_log(o)))
         .collect();
 
-    let usage = (!scanned.is_empty()).then(|| {
-        let stamps: Vec<FileUsage> = scanned
-            .iter()
-            .map(|(_, s)| FileUsage {
-                size: 0,
-                mtime: 0,
-                buckets: s.0.clone(),
-            })
-            .collect();
-        usage::build(stamps.iter(), &rates, &usage::day_of(now_secs()))
-    });
+    // Zero is a real answer here: a terminal that has done nothing yet.
+    let stamps: Vec<FileUsage> = scanned
+        .iter()
+        .map(|(_, s)| FileUsage {
+            size: 0,
+            mtime: 0,
+            buckets: s.0.clone(),
+        })
+        .collect();
+    let usage = Some(usage::build(
+        stamps.iter(),
+        &rates,
+        &usage::day_of(now_secs()),
+    ));
+    let memory_saves = scanned.iter().map(|(_, s)| s.2.len() as u64).sum();
 
     let mut installed: Vec<Skill> = Vec::new();
     for (root, _) in skills::skill_roots(&settings, &agent) {
@@ -236,6 +301,7 @@ pub fn load(folder: &Path) -> RailData {
         memory: engram_memory(),
         mcp_servers: mcp_count(&agent, folder),
         skills,
+        memory_saves,
         branch: git_branch(folder),
     }
 }
