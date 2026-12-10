@@ -190,3 +190,5 @@ pub fn apply(
     save(&file, &before, &settings)
 }
 
+#[cfg(test)]
+mod tests;
