@@ -67,9 +67,30 @@ impl BuildInfo {
         }
     }
 
-    /// The badge's tooltip: the app, the commit and when it was compiled.
-    pub fn tooltip(&self) -> String {
-        let mut parts = vec![format!("Gentle Shell v{}", self.version)];
+    /// The badge's main text: the version of the Gentle Shell the terminal
+    /// really runs (`v5.2.1`, what its own banner shows), or this app's when
+    /// no session has reported one yet.
+    pub fn headline(&self, shell: Option<&str>) -> String {
+        match clean_version(shell) {
+            Some(shell) => format!("v{shell}"),
+            None => format!("app v{}", self.version),
+        }
+    }
+
+    /// The quiet text beside the headline: this app's own version, only when
+    /// the headline is the shell's.
+    pub fn aside(&self, shell: Option<&str>) -> Option<String> {
+        clean_version(shell).map(|_| format!("app {}", self.version))
+    }
+
+    /// The badge's tooltip: the shell, the app, the commit and when it was
+    /// compiled.
+    pub fn tooltip(&self, shell: Option<&str>) -> String {
+        let mut parts = vec![match clean_version(shell) {
+            Some(shell) => format!("Gentle Shell v{shell}"),
+            None => "Gentle Shell: versión aún sin leer".to_string(),
+        }];
+        parts.push(format!("app v{}", self.version));
         match &self.commit {
             Some(commit) => parts.push(format!(
                 "commit {commit}{}",
@@ -99,6 +120,12 @@ impl BuildInfo {
         };
         format!("{dot} {state} · v{}", self.version)
     }
+}
+
+/// A reported version without blanks or a leading `v`; none when empty.
+fn clean_version(version: Option<&str>) -> Option<&str> {
+    let v = version?.trim().trim_start_matches(['v', 'V']);
+    (!v.is_empty()).then_some(v)
 }
 
 /// `2026-05-14T09:30:00Z` → `14/05/2026 09:30 UTC`; none when it is not an
@@ -157,13 +184,29 @@ mod tests {
     fn tooltip_is_spanish_and_says_what_it_does_not_know() {
         let full = info(Some("2ed03eb"), Some("yes"), Some("2026-05-14T09:30:00Z"));
         assert_eq!(
-            full.tooltip(),
-            "Gentle Shell v0.1.30 · commit 2ed03eb (con cambios sin commitear) · compilada el 14/05/2026 09:30 UTC"
+            full.tooltip(Some("5.2.1")),
+            "Gentle Shell v5.2.1 · app v0.1.30 · commit 2ed03eb (con cambios sin commitear) · compilada el 14/05/2026 09:30 UTC"
         );
         assert_eq!(
-            info(None, None, None).tooltip(),
-            "Gentle Shell v0.1.30 · commit desconocido · fecha de compilación desconocida"
+            info(None, None, None).tooltip(None),
+            "Gentle Shell: versión aún sin leer · app v0.1.30 · commit desconocido · fecha de compilación desconocida"
         );
+    }
+
+    #[test]
+    fn the_headline_is_the_shells_version_not_the_apps() {
+        let build = info(Some("2ed03eb"), None, None);
+        assert_eq!(build.headline(Some("5.2.1")), "v5.2.1");
+        assert_eq!(build.headline(Some(" v5.2.1 ")), "v5.2.1");
+        assert_eq!(build.aside(Some("5.2.1")).as_deref(), Some("app 0.1.30"));
+    }
+
+    #[test]
+    fn without_a_shell_version_the_headline_names_the_app() {
+        let build = info(None, None, None);
+        assert_eq!(build.headline(None), "app v0.1.30");
+        assert_eq!(build.headline(Some("  ")), "app v0.1.30");
+        assert_eq!(build.aside(None), None);
     }
 
     #[test]

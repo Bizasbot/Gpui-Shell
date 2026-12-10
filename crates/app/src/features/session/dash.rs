@@ -159,6 +159,12 @@ impl SessionView {
         Some(self.usage.cost).filter(|c| *c > 0.0)
     }
 
+    /// The Gentle Shell version this tab's backend reported: the one its
+    /// banner shows, for the Dashboard's version badge.
+    pub(crate) fn dashboard_shell_version(&self) -> Option<String> {
+        self.backend.version.clone()
+    }
+
     /// A turn is running or waiting on the user right now.
     fn dashboard_turn_live(&self) -> bool {
         self.is_running() || self.needs_you()

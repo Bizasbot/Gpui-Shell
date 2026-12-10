@@ -306,6 +306,9 @@ impl Render for DashboardDock {
         });
         let folder = session.as_ref().map(|s| s.read(cx).cwd().clone());
         let rail = folder.and_then(|folder| self.rail_for(folder, cx));
+        let shell_version = session
+            .as_ref()
+            .and_then(|s| s.read(cx).dashboard_shell_version());
         let reduce_motion = cx.reduce_motion();
         let project = session
             .as_ref()
@@ -554,7 +557,7 @@ impl Render for DashboardDock {
             .child(div().flex_1().min_h_0().child(body))
             .children(config)
             .children(self.render_update(cx))
-            .child(badge::render(&self.build))
+            .child(badge::render(&self.build, shell_version.as_deref()))
     }
 }
 
