@@ -108,3 +108,26 @@ fn day_math_crosses_month_and_year() {
     assert_eq!(day_of(1_794_787_200 + 86_399), "2026-11-16");
     assert_eq!(day_of(1_794_787_200 - 1), "2026-11-15");
 }
+
+#[test]
+fn responses_are_counted_by_where_their_price_comes_from() {
+    let files = [file(scan(&[HEADER, REGISTERED, FREE, FREE]))];
+    let none = build(files.iter(), &Rates::new(), "2026-11-10");
+    let a = &none.all.total;
+    assert_eq!(
+        (a.registered_n, a.estimated_n, a.unpriced_n, a.responses),
+        (1, 0, 2, 3)
+    );
+    let mut rates = Rates::new();
+    rates.insert("oh/m2".into(), [3.0, 15.0, 0.3, 3.75]);
+    let priced = build(files.iter(), &rates, "2026-11-10");
+    let a = &priced.all.total;
+    assert_eq!((a.registered_n, a.estimated_n, a.unpriced_n), (1, 2, 0));
+    let oh = priced
+        .all
+        .providers
+        .iter()
+        .find(|p| p.name == "oh")
+        .unwrap();
+    assert_eq!((oh.agg.estimated_n, oh.agg.unpriced_n), (2, 0));
+}

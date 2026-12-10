@@ -25,10 +25,15 @@ pub struct Agg {
     /// Cost estimated from list prices (responses with no registered cost).
     pub estimated: f64,
     pub responses: u64,
+    /// Responses whose cost the log registered, whose cost a list price
+    /// estimated, and those with no price at all.
+    pub registered_n: u64,
+    pub estimated_n: u64,
+    pub unpriced_n: u64,
 }
 
 impl Agg {
-    fn add(&mut self, other: &Agg) {
+    pub(super) fn add(&mut self, other: &Agg) {
         self.tok += other.tok;
         self.input += other.input;
         self.output += other.output;
@@ -37,6 +42,9 @@ impl Agg {
         self.cost += other.cost;
         self.estimated += other.estimated;
         self.responses += other.responses;
+        self.registered_n += other.registered_n;
+        self.estimated_n += other.estimated_n;
+        self.unpriced_n += other.unpriced_n;
     }
 
     /// The `$` text of this aggregate; `None` when nothing is priced.
@@ -177,6 +185,7 @@ fn scan_line(line: &str, project: &str, acc: &mut Acc) {
     b.agg.responses += 1;
     if cost > 0.0 {
         b.agg.cost += cost;
+        b.agg.registered_n += 1;
     } else {
         b.free[0] += i;
         b.free[1] += out;
@@ -221,11 +230,16 @@ pub fn scan_lines<'a>(lines: impl Iterator<Item = &'a str>, folder: &str) -> Vec
 /// the model has a list price.
 fn priced(b: &Bucket, rates: &Rates) -> Agg {
     let mut a = b.agg.clone();
-    if b.free_n > 0
-        && let Some(r) = rates.get(&format!("{}/{}", b.provider, b.model))
-    {
-        a.estimated =
-            (b.free[0] * r[0] + b.free[1] * r[1] + b.free[2] * r[2] + b.free[3] * r[3]) / 1e6;
+    if b.free_n == 0 {
+        return a;
+    }
+    match rates.get(&format!("{}/{}", b.provider, b.model)) {
+        Some(r) => {
+            a.estimated =
+                (b.free[0] * r[0] + b.free[1] * r[1] + b.free[2] * r[2] + b.free[3] * r[3]) / 1e6;
+            a.estimated_n = b.free_n;
+        }
+        None => a.unpriced_n = b.free_n,
     }
     a
 }
@@ -294,5 +308,6 @@ pub fn build<'a>(
         all: period(None),
     }
 }
+pub mod report;
 #[cfg(test)]
 mod tests;
