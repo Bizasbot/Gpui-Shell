@@ -7,6 +7,7 @@ pub mod alert_timing;
 pub mod attachments;
 pub mod backend;
 pub mod browser;
+pub mod build_info;
 pub mod canvas;
 pub mod commands;
 pub mod contrast;
