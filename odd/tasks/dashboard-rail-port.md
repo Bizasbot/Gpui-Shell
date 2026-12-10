@@ -13,6 +13,9 @@ Port the rich right "rail" of Gentleman Terminal into the native GPUI Dashboard 
 - S8: "sobre todo todo debe de estar en espanol" Every user-visible string of the panel (titles, row labels, buttons, tooltips, placeholders, states such as done/waiting, update footer, popovers) is in Spanish. Code, identifiers and commits stay in English.
 - S9: "necesito que el diseno de alan sea totalmente un diseno vivo quiero que toda la sesion del diseno sea 100% interactivo y que desde el momento que ventanas que se encuentren procesando o implementando o en uso debe de activarse todos los movimientos de efectos que pueden ser todos los efectivos de movimientos que tu consideres que valla en contexto de lo que se este conastruyendo en la ventanas abiertas en la terminal" The hero (Alan scene) is a LIVE, interactive scene: it reacts to ALL open windows/sessions of the terminal (processing, implementing, in use), and its motion effects are chosen by context of what is actually being built there.
 - S9a (sub-requirement of S9): "quiero que el fondo sea mas transparente y que se adapte al fondo de la terminal para que hagas contraste con los diferentes fondos que se configuren o activen dentro de la terminal. pero que nunca se pierda el proposito del diseno de alan" The hero paints no opaque backdrop: the terminal's background shows through; Alan and the props derive halo, wash, edge and sparkle inks from the active theme so they stay readable on light or dark backgrounds.
+- S10 (paraphrase of the user's request; verbatim text is not in this log): everything in the right panel comes only from THIS terminal (Gentle Shell GPUI), starting from zero and real: usage, skills and memory rows count only the sessions this app opened (`own-sessions.json`, since each session's opening time).
+- S11: "no es necesario mostrar esta dos sesiones en el panel de la derecha de la terminal de gpui" (images: the AGENTES and ARCHIVOS·CAMBIOS cards) -> both cards are not shown.
+- S12 (paraphrase): the right panel scrolls vertically instead of cutting its content.
 - S6: Delivery by tranches (user choice): 1) SESSION card rows + rail style; 2) detail panels; 3) hero + version badge.
 
 ## Tasks
@@ -25,6 +28,9 @@ Port the rich right "rail" of Gentleman Terminal into the native GPUI Dashboard 
 - T2d (S4,S5,S7,S8): MCP panel with live probe (`panels/mcp.rs`) + mcp row "N/M conectados" and pips. Commit: pending.
 - T3 (S1,S6): hero banner + version badge. Commit: pending.
 - T5 (S9,S9a,S7,S8): live interactive hero (replaces the pre-rendered 10 fps frames of T3): aggregated activity of all windows -> scene effects by context, hover/click interactions, reduced-motion respected. Commits: core b50ec9c 9f38f83 29aa7c2 320e9ef 68a7cde ed8e9ca fa94f96 6996da3 7572ca1 1742fb0; app fefaacb9 (sprites, halos, extract scripts) 8936103e a6db57a3 (theme tone) c3a46d56 8e4828ca 9fcf355b 4cb71db6 (live scene replaces hero-frames.bin). Not seen on screen; monitor click-to-focus omitted (no API to focus another window's tab).
+- T6 DONE (S10): core `rail_data/own.rs` + `usage::scan_lines_since` + `memory::saves_in` (f205736); app plumbing, rows say "N usadas aqui" / "N guardadas aqui" (d078d824, 5479326f). Still shared on purpose: MCP rows (config of the backend this app launches), the MEMORIA list (engram global DB) and the project row (by folder name).
+- T7 DONE (S11): AGENTES and ARCHIVOS·CAMBIOS removed with their `files_card` module (5479326f, 19493f7d).
+- T8 DONE (S12): panel scroll box with natural-height content + scrollbar, test `a_tall_panel_scrolls_instead_of_shrinking` (07f7aa4a).
 - T4 (S2): `cargo build --profile dist -p gentle-shell-gpui`, install into the running app, report truthfully. Commit: pending.
 
 ## Log
@@ -37,3 +43,5 @@ Port the rich right "rail" of Gentleman Terminal into the native GPUI Dashboard 
 - L7: "necesito que el diseno de alan sea totalmente un diseno vivo quiero que toda la sesion del diseno sea 100% interactivo y que desde el momento que ventanas que se encuentren procesando o implementando o en uso debe de activarse todos los movimientos de efectos ... en contexto de lo que se este conastruyendo en la ventanas abiertas en la terminal"
 - L3: user decisions: write in the GPUI repo authorized (own branch, commits per unit); data read directly in Rust; delivery by tranches.
 - L8: "quiero que el fondo sea mas transparente y que se adapte al fondo de la terminal para que hagas contraste con los diferentes fondos que se configuren o activen dentro de la terminal. pero que nunca se pierda el proposito del diseno de alan"
+- L9: "no es necesario mostrar esta dos sesiones en el panel de la derecha de la terminal de gpui"
+- Slice limit: the branch is far past the ~400-line slice (about 16.7k authored lines in 98 commits since origin/main); delivery shape (chained PRs vs one) is to be chosen when publishing.
