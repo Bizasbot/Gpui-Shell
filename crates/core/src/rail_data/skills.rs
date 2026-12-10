@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 pub mod scope;
+pub mod view;
 
 /// A skill found on disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
