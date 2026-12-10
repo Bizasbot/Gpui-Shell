@@ -343,10 +343,11 @@ pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>
         } else {
             format!("Incluir {} en las sumas", p.name).into()
         };
-        h_flex()
+        v_flex()
             .id(("usage-provider", i))
-            .gap_1p5()
-            .items_center()
+            .w_full()
+            .min_w_0()
+            .gap(px(1.))
             .px_1()
             .py(px(1.))
             .rounded_sm()
@@ -374,60 +375,85 @@ pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>
                 });
             })
             .child(
-                div()
-                    .w(px(84.))
-                    .flex_shrink_0()
-                    .truncate()
-                    .child(p.name.to_uppercase()),
-            )
-            .child(widgets::meter(
-                f64::from(bar_pct(total_cost(&p.agg), max_cost)),
-                8,
-                true,
-            ))
-            .child(
-                div()
-                    .flex_1()
+                h_flex()
+                    .w_full()
                     .min_w_0()
-                    .text_right()
-                    .text_color(ui::muted())
-                    .child(fmt_tokens(p.agg.tok)),
+                    .gap_1p5()
+                    .items_center()
+                    .child(div().flex_1().min_w_0().truncate().child(p.name.to_uppercase()))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .whitespace_nowrap()
+                            .text_color(gold)
+                            .child(p.agg.cost_text().unwrap_or_else(|| "—".into())),
+                    ),
             )
             .child(
-                div()
-                    .flex_shrink_0()
-                    .text_color(gold)
-                    .child(p.agg.cost_text().unwrap_or_else(|| "—".into())),
+                h_flex()
+                    .w_full()
+                    .min_w_0()
+                    .gap_1p5()
+                    .items_center()
+                    .child(widgets::meter(
+                        f64::from(bar_pct(total_cost(&p.agg), max_cost)),
+                        10,
+                        true,
+                    ))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .whitespace_nowrap()
+                            .text_right()
+                            .text_color(ui::muted())
+                            .child(format!("{} tok", fmt_tokens(p.agg.tok))),
+                    ),
             )
     }));
 
     let values = [agg.input, agg.output, agg.cache_read, agg.cache_write];
     let io_max = values.iter().copied().fold(1.0_f64, f64::max);
-    let by_type = v_flex().children(TOKEN_TYPES.iter().zip(values).map(|((label, color), v)| {
-        h_flex()
-            .gap_1p5()
-            .items_center()
+    let by_type = v_flex().gap(px(2.)).children(TOKEN_TYPES.iter().zip(values).map(|((label, color), v)| {
+        v_flex()
+            .w_full()
+            .min_w_0()
             .px_1()
             .font_family(ui::mono())
             .text_size(rems(11. / 16.))
             .child(
-                div()
-                    .w(px(84.))
-                    .flex_shrink_0()
-                    .text_color(ui::muted())
-                    .child(*label),
+                h_flex()
+                    .w_full()
+                    .min_w_0()
+                    .gap_1p5()
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(ui::muted())
+                            .child(*label),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .whitespace_nowrap()
+                            .child(fmt_tokens(v)),
+                    )
+                    .child(
+                        dim(percent(v, agg.tok).map_or("—".to_string(), |p| format!("{p}%")))
+                            .w(px(34.))
+                            .flex_shrink_0()
+                            .whitespace_nowrap()
+                            .text_right(),
+                    ),
             )
             .child(tinted_meter(
                 f64::from(bar_pct(v, io_max)),
-                8,
+                22,
                 rgb(*color).into(),
             ))
-            .child(div().flex_1().min_w_0().text_right().child(fmt_tokens(v)))
-            .child(
-                dim(percent(v, agg.tok).map_or("—".to_string(), |p| format!("{p}%")))
-                    .w(px(34.))
-                    .text_right(),
-            )
     }));
 
     let mut body = v_flex()
@@ -470,24 +496,32 @@ pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>
         body = body.child(
             v_flex()
                 .children(top.iter().map(|p| {
-                    h_flex()
-                        .gap_1p5()
-                        .items_center()
+                    v_flex()
+                        .w_full()
+                        .min_w_0()
                         .px_1()
                         .font_family(ui::mono())
                         .text_size(rems(11. / 16.))
-                        .child(div().flex_1().min_w_0().truncate().child(p.name.clone()))
+                        .child(
+                            h_flex()
+                                .w_full()
+                                .min_w_0()
+                                .gap_1p5()
+                                .items_center()
+                                .child(div().flex_1().min_w_0().truncate().child(p.name.clone()))
+                                .child(
+                                    div()
+                                        .flex_shrink_0()
+                                        .whitespace_nowrap()
+                                        .text_color(gold)
+                                        .child(p.agg.cost_text().unwrap_or_else(|| "—".into())),
+                                ),
+                        )
                         .child(widgets::meter(
                             f64::from(bar_pct(total_cost(&p.agg), max)),
-                            10,
+                            22,
                             true,
                         ))
-                        .child(
-                            div()
-                                .flex_shrink_0()
-                                .text_color(gold)
-                                .child(p.agg.cost_text().unwrap_or_else(|| "—".into())),
-                        )
                 }))
                 .when(rest > 0, |d| d.child(dim(format!("+{rest} más")).px_1())),
         );
