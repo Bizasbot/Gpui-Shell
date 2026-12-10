@@ -6,7 +6,12 @@
 //! Configurable: the gear button opens a card picker; each choice takes
 //! effect live. Events are handled by the workspace (`ensure_sidebar_dashboard`).
 
+pub mod rail_source;
+
 use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Instant;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -19,6 +24,7 @@ use gpui_kit::*;
 use crate::features::app_update;
 use crate::features::session::SessionView;
 use crate::shared::ui;
+use rail_source::RailData;
 
 /// Open or close the card picker.
 pub struct ConfigToggle;
@@ -56,6 +62,10 @@ pub struct DashboardDock {
     odd_enabled: bool,
     /// Cards folded to their header + progress, rows hidden.
     collapsed: HashSet<String>,
+    /// The last SESSION-card reading and when it was made.
+    rail: Option<(Instant, Arc<RailData>)>,
+    /// A reading is being made on a background thread.
+    rail_loading: bool,
 }
 
 impl Default for DashboardDock {
@@ -67,6 +77,8 @@ impl Default for DashboardDock {
             config_open: false,
             odd_enabled: true,
             collapsed: ["TODO".to_string()].into_iter().collect(),
+            rail: None,
+            rail_loading: false,
         }
     }
 }
@@ -122,6 +134,34 @@ impl DashboardDock {
         cx.notify();
     }
 
+    /// The SESSION numbers for `folder`: the cached reading while it is
+    /// fresh and made for that folder; otherwise a new one is started on a
+    /// background thread (render never waits) and the stale reading, if it
+    /// is for the same folder, keeps showing meanwhile.
+    fn rail_for(&mut self, folder: PathBuf, cx: &mut Context<Self>) -> Option<Arc<RailData>> {
+        let same = self
+            .rail
+            .as_ref()
+            .filter(|(_, data)| data.folder == folder);
+        let fresh = same.is_some_and(|(at, _)| at.elapsed() < rail_source::TTL);
+        let shown = same.map(|(_, data)| data.clone());
+        if !fresh && !self.rail_loading {
+            self.rail_loading = true;
+            cx.spawn(async move |this, cx| {
+                let data = cx
+                    .background_spawn(async move { rail_source::load(&folder) })
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    this.rail = Some((Instant::now(), Arc::new(data)));
+                    this.rail_loading = false;
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+        shown
+    }
+
     /// Fold or unfold one card's rows.
     pub fn toggle_card_expand(&mut self, title: &str, cx: &mut Context<Self>) {
         if self.collapsed.contains(title) {
@@ -158,6 +198,8 @@ impl Render for DashboardDock {
         let on_toggle = std::rc::Rc::new(move |title: &str, _: &mut Window, cx: &mut App| {
             let _ = weak.update(cx, |dock, cx| dock.toggle_card_expand(title, cx));
         });
+        let folder = session.as_ref().map(|s| s.read(cx).cwd().clone());
+        let _ = folder.and_then(|folder| self.rail_for(folder, cx));
         let collapsed = &self.collapsed;
         let body = match session.as_ref() {
             Some(session) => {
