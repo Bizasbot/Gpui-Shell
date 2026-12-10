@@ -147,6 +147,29 @@ pub fn find_tool(
         .unwrap_or_else(|| PathBuf::from(name))
 }
 
+/// When (Unix seconds, 0 when unknown) a session log line saved to memory:
+/// one entry per `mem_save` tool call it holds.
+pub fn saves_in(line: &str) -> Vec<u64> {
+    if !line.contains("mem_save") || !line.contains("toolCall") {
+        return Vec::new();
+    }
+    let Ok(o) = serde_json::from_str::<serde_json::Value>(line) else {
+        return Vec::new();
+    };
+    let ts = o["timestamp"]
+        .as_str()
+        .and_then(crate::usage::time::parse_iso_ms)
+        .map_or(0, |ms| (ms / 1000).max(0) as u64);
+    o["message"]["content"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|c| c["type"] == "toolCall")
+        .filter(|c| c["name"].as_str().is_some_and(|n| n.ends_with("mem_save")))
+        .map(|_| ts)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -294,5 +317,14 @@ mod tests {
         assert_eq!(top, ["b", "d", "a"]);
         assert_eq!(total_sessions(&all), 10);
         assert!(top_projects(&[], 5).is_empty());
+    }
+
+    #[test]
+    fn saves_count_only_real_mem_save_calls() {
+        let call = r#"{"type":"message","timestamp":"2026-11-10T10:00:00.000Z","message":{"role":"assistant","content":[{"type":"toolCall","name":"mem_save"},{"type":"toolCall","name":"mcp__engram__mem_save"},{"type":"toolCall","name":"mem_search"}]}}"#;
+        let text = r#"{"type":"message","message":{"role":"user","content":"use mem_save toolCall"}}"#;
+        assert_eq!(saves_in(call).len(), 2);
+        assert!(saves_in(call).iter().all(|t| *t > 0));
+        assert!(saves_in(text).is_empty());
     }
 }

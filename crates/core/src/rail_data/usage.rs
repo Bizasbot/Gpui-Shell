@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde_json::Value;
 
-use crate::usage::time::{civil_from_days, days_from_civil};
+use crate::usage::time::{civil_from_days, days_from_civil, parse_iso_ms};
 
 /// Tokens and cost of a set of responses.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -142,7 +142,7 @@ type Acc = BTreeMap<(String, String, String), Bucket>;
 
 /// Folds one log line into `acc`; ignores everything that is not an
 /// assistant response with `usage`.
-fn scan_line(line: &str, project: &str, acc: &mut Acc) {
+fn scan_line(line: &str, project: &str, since: u64, acc: &mut Acc) {
     if !line.contains("\"usage\"") {
         return;
     }
@@ -155,6 +155,9 @@ fn scan_line(line: &str, project: &str, acc: &mut Acc) {
     }
     let ts = o["timestamp"].as_str().unwrap_or("");
     if ts.len() < 10 || !ts.is_char_boundary(10) {
+        return;
+    }
+    if since > 0 && parse_iso_ms(ts).is_none_or(|ms| ((ms / 1000).max(0) as u64) < since) {
         return;
     }
     let u = &m["usage"];
@@ -209,6 +212,16 @@ pub fn project_name(cwd: &str, folder: &str) -> String {
 /// Buckets of one log file, given line by line (`folder` is the name of the
 /// directory holding the log, the project's fallback name).
 pub fn scan_lines<'a>(lines: impl Iterator<Item = &'a str>, folder: &str) -> Vec<Bucket> {
+    scan_lines_since(lines, folder, 0)
+}
+
+/// [`scan_lines`] keeping only the responses written at or after `since`
+/// (Unix seconds; 0 keeps all): what one terminal did after it opened a log.
+pub fn scan_lines_since<'a>(
+    lines: impl Iterator<Item = &'a str>,
+    folder: &str,
+    since: u64,
+) -> Vec<Bucket> {
     let mut acc = Acc::new();
     let mut project = project_name("", folder);
     for line in lines {
@@ -220,7 +233,7 @@ pub fn scan_lines<'a>(lines: impl Iterator<Item = &'a str>, folder: &str) -> Vec
                 project = project_name(&cwd, folder);
             }
         } else {
-            scan_line(line, &project, &mut acc);
+            scan_line(line, &project, since, &mut acc);
         }
     }
     acc.into_values().collect()

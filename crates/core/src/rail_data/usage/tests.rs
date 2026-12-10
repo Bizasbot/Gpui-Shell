@@ -131,3 +131,13 @@ fn responses_are_counted_by_where_their_price_comes_from() {
         .unwrap();
     assert_eq!((oh.agg.estimated_n, oh.agg.unpriced_n), (2, 0));
 }
+
+#[test]
+fn since_keeps_only_what_a_terminal_did_after_opening_the_log() {
+    let since = crate::usage::time::parse_iso_ms("2026-11-10T10:30:00Z").unwrap() as u64 / 1000;
+    let b = scan_lines_since([HEADER, REGISTERED, FREE].into_iter(), "f", since);
+    assert_eq!(b.len(), 1);
+    assert_eq!(b[0].provider, "oh");
+    assert!(scan_lines_since([REGISTERED].into_iter(), "f", u64::MAX).is_empty());
+    assert_eq!(scan_lines_since([REGISTERED].into_iter(), "f", 0).len(), 1);
+}
