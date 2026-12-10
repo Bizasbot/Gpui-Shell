@@ -287,7 +287,10 @@ mod tests {
             project("c", 5, 3),
             project("d", 9, 4),
         ];
-        let top: Vec<&str> = top_projects(&all, 3).iter().map(|p| p.name.as_str()).collect();
+        let top: Vec<&str> = top_projects(&all, 3)
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect();
         assert_eq!(top, ["b", "d", "a"]);
         assert_eq!(total_sessions(&all), 10);
         assert!(top_projects(&[], 5).is_empty());
