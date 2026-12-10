@@ -36,6 +36,11 @@ const TTL: Duration = Duration::from_secs(60);
 /// Projects the global panel lists before "+N más".
 const SHOWN_PROJECTS: usize = 5;
 
+/// The row columns, so the meters line up down the panel.
+const METER_CELLS: usize = 7;
+const TOKENS_W: Pixels = px(46.);
+const COST_W: Pixels = px(52.);
+
 /// Provider accents of the rail; any other provider takes the ink color.
 fn provider_color(name: &str) -> Hsla {
     match name.to_ascii_lowercase().as_str() {
@@ -193,7 +198,11 @@ pub fn weak(cx: &Context<DashboardDock>) -> WeakEntity<DashboardDock> {
 
 /// Where the numbers come from: how many logs.
 pub fn source_logs(detail: &Detail) -> String {
-    format!("fuente: {} logs de sesiones de Gentle Shell", detail.files)
+    format!(
+        "fuente: {} {} de sesiones de Gentle Shell",
+        detail.files,
+        if detail.files == 1 { "registro" } else { "registros" }
+    )
 }
 
 /// The global footer: the logs and how many responses they hold.
@@ -345,33 +354,28 @@ pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>
                             .truncate()
                             .child(p.name.to_uppercase()),
                     )
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .whitespace_nowrap()
-                            .text_color(gold)
-                            .child(p.agg.cost_text().unwrap_or_else(|| "—".into())),
-                    ),
-            )
-            .child(
-                h_flex()
-                    .w_full()
-                    .min_w_0()
-                    .gap_1p5()
-                    .items_center()
                     .child(widgets::meter(
                         f64::from(bar_pct(total_cost(&p.agg), max_cost)),
-                        10,
+                        METER_CELLS,
                         true,
                     ))
                     .child(
                         div()
-                            .flex_1()
-                            .min_w_0()
+                            .w(TOKENS_W)
+                            .flex_shrink_0()
                             .whitespace_nowrap()
                             .text_right()
                             .text_color(ui::muted())
-                            .child(format!("{} tok", fmt_tokens(p.agg.tok))),
+                            .child(fmt_tokens(p.agg.tok)),
+                    )
+                    .child(
+                        div()
+                            .w(COST_W)
+                            .flex_shrink_0()
+                            .whitespace_nowrap()
+                            .text_right()
+                            .text_color(gold)
+                            .child(p.agg.cost_text().unwrap_or_else(|| "—".into())),
                     ),
             )
     }));
@@ -381,45 +385,42 @@ pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>
     let by_type = v_flex()
         .gap(px(2.))
         .children(TOKEN_TYPES.iter().zip(values).map(|((label, color), v)| {
-            v_flex()
+            h_flex()
                 .w_full()
                 .min_w_0()
                 .px_1()
+                .gap_1p5()
+                .items_center()
                 .font_family(ui::mono())
                 .text_size(rems(11. / 16.))
                 .child(
-                    h_flex()
-                        .w_full()
+                    div()
+                        .flex_1()
                         .min_w_0()
-                        .gap_1p5()
-                        .items_center()
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_color(ui::muted())
-                                .child(*label),
-                        )
-                        .child(
-                            div()
-                                .flex_shrink_0()
-                                .whitespace_nowrap()
-                                .child(fmt_tokens(v)),
-                        )
-                        .child(
-                            dim(percent(v, agg.tok).map_or("—".to_string(), |p| format!("{p}%")))
-                                .w(px(34.))
-                                .flex_shrink_0()
-                                .whitespace_nowrap()
-                                .text_right(),
-                        ),
+                        .truncate()
+                        .text_color(ui::muted())
+                        .child(*label),
                 )
                 .child(tinted_meter(
                     f64::from(bar_pct(v, io_max)),
-                    22,
+                    METER_CELLS,
                     rgb(*color).into(),
                 ))
+                .child(
+                    div()
+                        .w(TOKENS_W)
+                        .flex_shrink_0()
+                        .whitespace_nowrap()
+                        .text_right()
+                        .child(fmt_tokens(v)),
+                )
+                .child(
+                    dim(percent(v, agg.tok).map_or("—".to_string(), |p| format!("{p}%")))
+                        .w(px(30.))
+                        .flex_shrink_0()
+                        .whitespace_nowrap()
+                        .text_right(),
+                )
         }));
 
     let mut body = v_flex()
@@ -462,32 +463,29 @@ pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>
         body = body.child(
             v_flex()
                 .children(top.iter().map(|p| {
-                    v_flex()
+                    h_flex()
                         .w_full()
                         .min_w_0()
                         .px_1()
+                        .gap_1p5()
+                        .items_center()
                         .font_family(ui::mono())
                         .text_size(rems(11. / 16.))
-                        .child(
-                            h_flex()
-                                .w_full()
-                                .min_w_0()
-                                .gap_1p5()
-                                .items_center()
-                                .child(div().flex_1().min_w_0().truncate().child(p.name.clone()))
-                                .child(
-                                    div()
-                                        .flex_shrink_0()
-                                        .whitespace_nowrap()
-                                        .text_color(gold)
-                                        .child(p.agg.cost_text().unwrap_or_else(|| "—".into())),
-                                ),
-                        )
+                        .child(div().flex_1().min_w_0().truncate().child(p.name.clone()))
                         .child(widgets::meter(
                             f64::from(bar_pct(total_cost(&p.agg), max)),
-                            22,
+                            METER_CELLS,
                             true,
                         ))
+                        .child(
+                            div()
+                                .w(COST_W)
+                                .flex_shrink_0()
+                                .whitespace_nowrap()
+                                .text_right()
+                                .text_color(gold)
+                                .child(p.agg.cost_text().unwrap_or_else(|| "—".into())),
+                        )
                 }))
                 .when(rest > 0, |d| d.child(dim(format!("+{rest} más")).px_1())),
         );
@@ -516,7 +514,10 @@ pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>
     } else {
         body = body
             .child(section(
-                &format!("COSTO · últimos {} días con uso", detail.days.len()),
+                &match detail.days.len() {
+                    1 => "COSTO · último día con uso".to_string(),
+                    n => format!("COSTO · últimos {n} días con uso"),
+                },
                 rate_note,
             ))
             .child(day_bars(&detail));
