@@ -5,6 +5,8 @@
 //! This side is pure (text in, numbers out); the app reads the files, runs
 //! `engram` and caches the result (`features::dashboard::rail_source`).
 
+pub mod mcp;
+pub mod memory;
 pub mod usage;
 
 /// `8.00 B`, `3.4 M`, `12.5 K` or the plain count: how the rail writes tokens.

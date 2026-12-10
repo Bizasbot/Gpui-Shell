@@ -294,3 +294,5 @@ pub fn build<'a>(
         all: period(None),
     }
 }
+#[cfg(test)]
+mod tests;
