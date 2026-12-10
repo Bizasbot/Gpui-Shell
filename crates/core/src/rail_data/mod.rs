@@ -5,6 +5,7 @@
 //! This side is pure (text in, numbers out); the app reads the files, runs
 //! `engram` and caches the result (`features::dashboard::rail_source`).
 
+pub mod changes_tree;
 pub mod mcp;
 pub mod memory;
 pub mod meter;
