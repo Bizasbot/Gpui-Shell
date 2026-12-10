@@ -6,6 +6,8 @@
 use serde_json::Value;
 
 pub mod defs;
+pub mod proc;
+pub mod remote;
 pub mod view;
 
 /// How a server is reached.
