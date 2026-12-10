@@ -51,3 +51,36 @@ fn skills_are_found_with_name_description_and_slash_paths() {
     );
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_project_is_the_nearest_folder_with_git_or_pi_but_never_home() {
+    let root = std::env::temp_dir().join(format!("gentle-project-of-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let deep = root.join("repo/src/inner");
+    std::fs::create_dir_all(&deep).unwrap();
+    std::fs::create_dir_all(root.join("repo/.git")).unwrap();
+    std::fs::create_dir_all(root.join(".pi")).unwrap();
+
+    assert_eq!(project_of(&deep, None), Some(root.join("repo")));
+    assert_eq!(
+        project_of(&root.join("repo"), None),
+        Some(root.join("repo"))
+    );
+    assert_eq!(
+        project_of(&root, None),
+        Some(root.clone()),
+        "a .pi folder also marks a project"
+    );
+    // Folders above the temp dir may be projects on this machine, so only
+    // what the temp dir itself decides is asserted.
+    assert_ne!(
+        project_of(&root, Some(&root)),
+        Some(root.clone()),
+        "home is never a project"
+    );
+    assert_ne!(
+        project_of(&root.join("elsewhere"), Some(&root)),
+        Some(root.clone())
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}

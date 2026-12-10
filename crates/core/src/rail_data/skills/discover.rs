@@ -59,5 +59,15 @@ pub fn discover(dir: &Path, depth: usize, out: &mut Vec<SkillRow>) {
     }
 }
 
+/// The project `cwd` belongs to: its nearest ancestor (itself included)
+/// that holds a `.git` or `.pi` folder, never `home` itself (a `.pi` there
+/// is the user's own settings, not a project's).
+pub fn project_of(cwd: &Path, home: Option<&Path>) -> Option<PathBuf> {
+    cwd.ancestors()
+        .filter(|a| Some(*a) != home)
+        .find(|a| a.join(".git").exists() || a.join(".pi").is_dir())
+        .map(Path::to_path_buf)
+}
+
 #[cfg(test)]
 mod tests;
