@@ -6,6 +6,7 @@
 use serde_json::Value;
 
 pub mod defs;
+pub mod login;
 pub mod probe;
 pub mod proc;
 pub mod remote;
