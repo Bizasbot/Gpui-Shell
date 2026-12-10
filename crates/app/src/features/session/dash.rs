@@ -3,27 +3,22 @@
 //! around this body. Styled after Gentleman-Terminal's rail: accent-colored
 //! title chips, one accent per card, mini progress bars for context and todo.
 
-use pi_rpc::desktop_rpc::{
-    ReviewEffective, ReviewScope, ReviewSetting, ReviewSource,
-};
+use pi_rpc::desktop_rpc::{ReviewEffective, ReviewScope, ReviewSetting, ReviewSource};
 use std::collections::HashSet;
 
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 
-use gentle_core::activity::format_cost;
 use gentle_core::rail_data::fmt_tokens;
 
 use super::SessionView;
+use crate::features::dashboard::live;
 use crate::features::dashboard::panels::Row;
 use crate::features::dashboard::rail_card;
-use crate::features::dashboard::files_card;
-use crate::features::dashboard::live;
-use gentle_core::rail_data::changes_tree::Change;
-use crate::features::dashboard::todo_window;
-use crate::features::dashboard::rdd_layers::{Layer, layers};
-use crate::features::dashboard::rail_ui::{self, RailUi};
 use crate::features::dashboard::rail_source::RailData;
+use crate::features::dashboard::rail_ui::{self, RailUi};
+use crate::features::dashboard::rdd_layers::{Layer, layers};
+use crate::features::dashboard::todo_window;
 use crate::shared::ui;
 
 /// One card: its title, accent color, optional progress (0..=100), and rows
@@ -105,7 +100,10 @@ impl SessionView {
 
     pub(crate) fn dashboard_review_mode(&self) -> Option<bool> {
         let mode = self.desktop.review().mode()?;
-        Some(matches!(mode.effective, pi_rpc::desktop_rpc::ReviewEffective::Enabled))
+        Some(matches!(
+            mode.effective,
+            pi_rpc::desktop_rpc::ReviewEffective::Enabled
+        ))
     }
 
     pub(crate) fn dashboard_review_supported(&self) -> bool {
@@ -128,7 +126,9 @@ impl SessionView {
     /// The ODD phase label, while a turn is live and the feed reports one.
     pub(crate) fn dashboard_phase(&self) -> Option<String> {
         let phase = self.desktop.sections().phase_label();
-        phase.filter(|_| self.dashboard_turn_live()).map(str::to_string)
+        phase
+            .filter(|_| self.dashboard_turn_live())
+            .map(str::to_string)
     }
 
     /// Flip RDD in the scope that actually decides the effective state: a
@@ -146,7 +146,10 @@ impl SessionView {
         };
         let on = mode.effective == ReviewEffective::Enabled;
         let (target, scope) = if mode.source == ReviewSource::Global {
-            (mode.scopes.global != ReviewSetting::Enabled, ReviewScope::Global)
+            (
+                mode.scopes.global != ReviewSetting::Enabled,
+                ReviewScope::Global,
+            )
         } else {
             (!on, ReviewScope::Clone)
         };
@@ -207,12 +210,8 @@ impl SessionView {
         let activity = sections.feed_activity();
 
         // Context percent / tokens for SESSION progress bar.
-        let context_pct = sections
-            .context()
-            .and_then(|o| o.and_then(|c| c.percent));
-        let context_tokens = sections
-            .context()
-            .and_then(|o| o.and_then(|c| c.tokens));
+        let context_pct = sections.context().and_then(|o| o.and_then(|c| c.percent));
+        let context_tokens = sections.context().and_then(|o| o.and_then(|c| c.tokens));
 
         // SESSION card: the rail's rows. The numbers come from `rail` (read
         // off the UI thread); `None` is "still loading".
@@ -223,23 +222,19 @@ impl SessionView {
                 "dónde",
                 vec![rail_card::text(cwd.clone())],
             ),
-            rail_card::rich_row(
-                "dash-row-project",
-                "proyecto",
-                {
-                    let mut pieces = vec![rail_card::text(project.clone())];
-                    if let Some(branch) = rail.and_then(|r| r.branch.clone()) {
-                        pieces.push(
-                            div()
-                                .flex_shrink_0()
-                                .text_color(session_accent)
-                                .child(format!("⎇ {branch}"))
-                                .into_any_element(),
-                        );
-                    }
-                    pieces
-                },
-            ),
+            rail_card::rich_row("dash-row-project", "proyecto", {
+                let mut pieces = vec![rail_card::text(project.clone())];
+                if let Some(branch) = rail.and_then(|r| r.branch.clone()) {
+                    pieces.push(
+                        div()
+                            .flex_shrink_0()
+                            .text_color(session_accent)
+                            .child(format!("⎇ {branch}"))
+                            .into_any_element(),
+                    );
+                }
+                pieces
+            }),
             rail_card::rich_row(
                 "dash-row-context",
                 "contexto",
@@ -262,13 +257,23 @@ impl SessionView {
         let mut heads_up: Vec<(String, String)> = Vec::new();
         if turn_live && let Some(a) = activity {
             if a.blocked_label.is_some() {
-                heads_up.push(("bloqueado".into(), a.blocked_label.clone().unwrap_or_default()));
+                heads_up.push((
+                    "bloqueado".into(),
+                    a.blocked_label.clone().unwrap_or_default(),
+                ));
             } else if !a.label.is_empty() {
                 heads_up.push(("actividad".into(), a.label.clone()));
             }
         }
         if heads_up.is_empty() {
-            heads_up.push(("—".into(), if turn_live { "sin avisos".into() } else { "sin uso".into() }));
+            heads_up.push((
+                "—".into(),
+                if turn_live {
+                    "sin avisos".into()
+                } else {
+                    "sin uso".into()
+                },
+            ));
         }
 
         // ODD card: the current phase from the session feed.
@@ -316,60 +321,6 @@ impl SessionView {
                 },
             ),
         ];
-
-        // AGENTS card: tally plus one row per working helper, so active
-        // subagents are visible here, not only in the Agents panel.
-        let tally = self.agents_tally();
-        let helpers = self.helpers();
-        let active_helpers: Vec<_> = helpers.iter().filter(|h| h.is_active()).collect();
-        let agents_accent = card_accent("AGENTS");
-        let now = super::agents::now_ms();
-        let mut agents: Vec<AnyElement> = Vec::new();
-        if tally.active > 0 || turn_live {
-            let mut summary = format!("{} activos · {} hechos", tally.active, tally.done);
-            if let Some(cost) = tally.cost {
-                summary.push_str(&format!(" · {}", format_cost(cost)));
-            }
-            agents.push(rail_card::text_row("ayudantes".into(), summary));
-        }
-        for (i, helper) in active_helpers.iter().take(6).enumerate() {
-            let name = helper
-                .label()
-                .map(|l| l.to_string())
-                .unwrap_or_else(|| helper.agent().to_string());
-            let step = helper.last_step().unwrap_or_default();
-            let status = status_es(helper.status());
-            let value = if step.is_empty() {
-                status
-            } else {
-                format!("{status} · {step}")
-            };
-            let mut pieces = vec![
-                live::orb(agents_accent, rail_ui.reduce_motion),
-                rail_card::text(value),
-            ];
-            pieces.extend(helper.elapsed_ms(now).map(live::live_clock));
-            agents.push(rail_card::rich_row(("dash-agent", i), &name, pieces));
-        }
-        if active_helpers.len() > 6 {
-            agents.push(rail_card::text_row(
-                "…".into(),
-                format!("+{} más en curso", active_helpers.len() - 6),
-            ));
-        }
-        if turn_live
-            && let Some(a) = activity
-            && a.agents > 0
-            && tally.active == 0
-        {
-            agents.push(rail_card::text_row(
-                "en vivo".into(),
-                format!("{} en curso", a.agents),
-            ));
-        }
-        if agents.is_empty() {
-            agents.push(rail_card::text_row("—".into(), "sin uso".into()));
-        }
 
         // TODO card: progress bar + live task list.
         let all_todo: Vec<(String, String)> = if in_use {
@@ -426,36 +377,17 @@ impl SessionView {
                 title: "TODO",
                 accent: card_accent("TODO"),
                 progress: None,
-                rows: vec![("—".into(), if in_use { "sin tareas".into() } else { "sin uso".into() })],
+                rows: vec![(
+                    "—".into(),
+                    if in_use {
+                        "sin tareas".into()
+                    } else {
+                        "sin uso".into()
+                    },
+                )],
                 custom: Vec::new(),
             }
         };
-
-        // Files·Changes card: the session's changed files and a folder browser.
-        let changed: Option<Vec<Change>> = sections
-            .changes()
-            .filter(|_| turn_live)
-            .map(|c| {
-                c.files
-                    .iter()
-                    .map(|f| Change {
-                        path: f.path.clone(),
-                        added: f.added,
-                        deleted: f.deleted,
-                    })
-                    .collect()
-            });
-        let files_ui = &rail_ui.files;
-        let files = files_card::render(&files_card::View {
-            tab: files_ui.tab,
-            tree: files_ui.tree,
-            collapsed: &files_ui.collapsed,
-            dir: &files_ui.dir,
-            items: files_ui.items.as_deref(),
-            changes: changed.as_deref(),
-            accent: card_accent("FILES·CHANGES"),
-            on_action: files_ui.on_action.clone(),
-        });
 
         vec![
             DashCard {
@@ -486,21 +418,7 @@ impl SessionView {
                 rows: rdd,
                 custom: rdd_custom,
             },
-            DashCard {
-                title: "AGENTS",
-                accent: card_accent("AGENTS"),
-                progress: None,
-                rows: Vec::new(),
-                custom: agents,
-            },
             todo_card,
-            DashCard {
-                title: "FILES·CHANGES",
-                accent: card_accent("FILES·CHANGES"),
-                progress: None,
-                rows: Vec::new(),
-                custom: files,
-            },
         ]
     }
 }
@@ -589,11 +507,14 @@ fn rail_rows(rail: Option<&RailData>, project: &str, rail_ui: &mut RailUi) -> Ve
     rows.push(rail_ui.row(Row::Projects, "proyectos", pieces));
 
     let pieces = match rail.map(|r| r.memory.as_ref()) {
-        Some(Some(memory)) => vec![
+        Some(Some(_)) => vec![
             rail_card::dot(ui::success()),
             rail_card::text("engram"),
             rail_card::dim("conectado"),
-            rail_card::dim(format!("{} guardadas", memory.observations)),
+            rail_card::dim(format!(
+                "{} guardadas aquí",
+                rail.map_or(0, |r| r.memory_saves)
+            )),
         ],
         _ => placeholder_pieces(loading),
     };
@@ -614,8 +535,8 @@ fn rail_rows(rail: Option<&RailData>, project: &str, rail_ui: &mut RailUi) -> Ve
 
     let pieces = match rail_ui.skills_counts.or(rail.and_then(|r| r.skills)) {
         Some(c) => vec![rail_card::text(format!(
-            "{} instaladas · {} activas · {} usadas",
-            c.installed, c.active, c.used
+            "{} usadas aquí · {} disponibles",
+            c.used, c.active
         ))],
         None => placeholder_pieces(loading),
     };

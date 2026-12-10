@@ -7,7 +7,6 @@
 //! effect live. Events are handled by the workspace (`ensure_sidebar_dashboard`).
 
 pub mod badge;
-pub mod files_card;
 pub mod hero;
 pub mod live;
 pub mod panels;
@@ -56,14 +55,12 @@ pub struct DismissRdd;
 pub struct ToggleOdd;
 
 /// Cards the dashboard can show, in order.
-const ALL_CARDS: [&str; 7] = [
+const ALL_CARDS: [&str; 5] = [
     "SESSION",
     "HEADS-UP",
     "ODD",
     "RDD",
-    "AGENTS",
     "TODO",
-    "FILES·CHANGES",
 ];
 
 /// One card's live row; cards are added by the data tasks (T2-T5).
@@ -84,8 +81,6 @@ pub struct DashboardDock {
     rail_loading: bool,
     /// Times the ODD phase for its clock.
     phase: live::Since,
-    /// The FILES·CHANGES card's tab, tree and browsed folder.
-    files: files_card::State,
     /// The TODO list is out of its window.
     todo_expanded: bool,
     /// The RDD layers card is open.
@@ -114,7 +109,6 @@ impl Default for DashboardDock {
             rail: None,
             rail_loading: false,
             phase: live::Since::default(),
-            files: files_card::State::default(),
             todo_expanded: false,
             rdd_layers_open: false,
             rows: OpenRows::default(),
@@ -223,50 +217,6 @@ impl DashboardDock {
     pub fn toggle_row(&mut self, row: Row, cx: &mut Context<Self>) {
         self.rows.toggle(row);
         cx.notify();
-    }
-
-    /// The FILES·CHANGES card reported `action`.
-    pub fn files_action(&mut self, action: files_card::Action, cx: &mut Context<Self>) {
-        if self.files.apply(action) {
-            self.read_folder(cx);
-        }
-        cx.notify();
-    }
-
-    /// List the browsed folder off the UI thread.
-    fn read_folder(&mut self, cx: &mut Context<Self>) {
-        let Some(root) = self
-            .session
-            .as_ref()
-            .and_then(WeakEntity::upgrade)
-            .map(|s| s.read(cx).cwd().clone())
-        else {
-            return;
-        };
-        let dir = self.files.dir.clone();
-        let at = root.join(&dir);
-        cx.spawn(async move |this, cx| {
-            let entries = cx
-                .background_executor()
-                .spawn(async move { crate::features::files::list_dir(&at, false) })
-                .await;
-            let items = entries
-                .into_iter()
-                .map(|e| files_card::Item {
-                    path: if dir.is_empty() { e.name.clone() } else { format!("{dir}/{}", e.name) },
-                    name: e.name,
-                    is_dir: e.is_dir,
-                })
-                .collect();
-            let _ = this.update(cx, |dock, cx| {
-                // Skip a late answer for a folder the user already left.
-                if dock.files.dir == dir {
-                    dock.files.items = Some(items);
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
     }
 
     /// Lift or restore the TODO list's window.
@@ -400,7 +350,6 @@ impl Render for DashboardDock {
             .observe(phase.as_deref(), Instant::now())
             .map(|d| d.as_millis() as u64);
         let weak_todo = cx.entity().downgrade();
-        let weak_files = cx.entity().downgrade();
         let mut rail_ui = RailUi {
             rows: self.rows.clone(),
             on_row: std::rc::Rc::new(move |row, _: &mut Window, cx: &mut App| {
@@ -414,16 +363,6 @@ impl Render for DashboardDock {
             rdd_layers: layers_card,
             odd_on: self.odd_enabled,
             phase_elapsed_ms,
-            files: rail_ui::FilesUi {
-                on_action: Rc::new(move |action, _: &mut Window, cx: &mut App| {
-                    let _ = weak_files.update(cx, |dock, cx| dock.files_action(action, cx));
-                }),
-                tab: self.files.tab,
-                tree: self.files.tree,
-                collapsed: self.files.collapsed.clone(),
-                dir: self.files.dir.clone(),
-                items: self.files.items.clone(),
-            },
             todo_expanded: self.todo_expanded,
             on_todo: Rc::new(move |_: &mut Window, cx: &mut App| {
                 let _ = weak_todo.update(cx, |dock, cx| dock.toggle_todo(cx));
