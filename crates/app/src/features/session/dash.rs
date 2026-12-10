@@ -17,6 +17,8 @@ use gpui_kit::{
 };
 use gpui_kit::*;
 
+use gentle_core::activity::format_cost;
+
 use super::SessionView;
 use crate::shared::ui;
 
@@ -268,9 +270,9 @@ impl SessionView {
         if turn_live {
             if let Some(a) = activity {
                 if a.blocked_label.is_some() {
-                    heads_up.push(("blocked".into(), a.blocked_label.clone().unwrap_or_default()));
+                    heads_up.push(("bloqueado".into(), a.blocked_label.clone().unwrap_or_default()));
                 } else if !a.label.is_empty() {
-                    heads_up.push(("activity".into(), a.label.clone()));
+                    heads_up.push(("actividad".into(), a.label.clone()));
                 }
             }
         }
@@ -282,7 +284,7 @@ impl SessionView {
         let odd = if turn_live {
             vec![
                 (
-                    "phase".into(),
+                    "fase".into(),
                     sections
                         .phase_label()
                         .map(|s| s.to_string())
@@ -303,7 +305,7 @@ impl SessionView {
         let rdd_enabled = self.dashboard_review_mode();
         let rdd = vec![
             (
-                "review".into(),
+                "reseña".into(),
                 sections
                     .review_feed()
                     .map(|r| r.label.clone())
@@ -326,7 +328,13 @@ impl SessionView {
         let active_helpers: Vec<_> = helpers.iter().filter(|h| h.is_active()).collect();
         let mut agents: Vec<(String, String)> = Vec::new();
         if tally.active > 0 || turn_live {
-            agents.push(("helpers".into(), tally.summary()));
+            agents.push(("ayudantes".into(), {
+                let mut summary = format!("{} activos · {} hechos", tally.active, tally.done);
+                if let Some(cost) = tally.cost {
+                    summary.push_str(&format!(" · {}", format_cost(cost)));
+                }
+                summary
+            }));
         }
         for helper in active_helpers.iter().take(6) {
             let name = helper
@@ -334,10 +342,11 @@ impl SessionView {
                 .map(|l| l.to_string())
                 .unwrap_or_else(|| helper.agent().to_string());
             let step = helper.last_step().unwrap_or_default();
+            let status = status_es(helper.status());
             let value = if step.is_empty() {
-                helper.status().to_string()
+                status
             } else {
-                format!("{} · {}", helper.status(), step)
+                format!("{status} · {step}")
             };
             agents.push((name, value));
         }
@@ -352,7 +361,7 @@ impl SessionView {
             && a.agents > 0
             && tally.active == 0
         {
-            agents.push(("feed".into(), format!("{} en curso", a.agents)));
+            agents.push(("en vivo".into(), format!("{} en curso", a.agents)));
         }
         if agents.is_empty() {
             agents.push(("—".into(), "sin uso".into()));
@@ -375,6 +384,7 @@ impl SessionView {
         let todo_items: Vec<(String, String)> = all_todo
             .into_iter()
             .filter(|(s, _)| is_open_todo(s))
+            .map(|(s, title)| (status_es(&s), title))
             .collect();
         let todo_card = if !todo_items.is_empty() {
             let pct = (done_count as f64 / total_count as f64) * 100.0;
@@ -404,7 +414,7 @@ impl SessionView {
                     let mut rows = vec![(
                         "total".into(),
                         format!(
-                            "{} files · +{} -{}",
+                            "{} archivos · +{} -{}",
                             summary.files, summary.added, summary.deleted
                         ),
                     )];
@@ -460,6 +470,23 @@ impl SessionView {
             },
         ]
     }
+}
+
+/// A task or helper status as the panel writes it; a status we have no word
+/// for is shown as the server sent it.
+fn status_es(status: &str) -> String {
+    match status {
+        "pending" | "queued" => "pendiente",
+        "in_progress" | "running" | "working" => "en curso",
+        "blocked" => "bloqueada",
+        "done" | "completed" => "hecho",
+        "failed" | "error" => "fallida",
+        "dropped" => "descartada",
+        "cancelled" | "canceled" => "cancelada",
+        "skipped" => "omitida",
+        other => other,
+    }
+    .to_string()
 }
 
 /// Todo states that are not finished yet.
@@ -522,7 +549,15 @@ fn changed_row(file: &SessionChangedFile) -> (String, String) {
 
 #[cfg(test)]
 mod tests {
-    use super::is_open_todo;
+    use super::{is_open_todo, status_es};
+
+    #[test]
+    fn statuses_are_written_in_spanish_and_unknown_ones_pass_through() {
+        assert_eq!(status_es("in_progress"), "en curso");
+        assert_eq!(status_es("done"), "hecho");
+        assert_eq!(status_es("pending"), "pendiente");
+        assert_eq!(status_es("waiting-on-moon"), "waiting-on-moon");
+    }
 
     #[test]
     fn finished_todos_are_not_open() {
