@@ -5,6 +5,8 @@
 
 use serde_json::Value;
 
+pub mod defs;
+
 /// How a server is reached.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Launch {
