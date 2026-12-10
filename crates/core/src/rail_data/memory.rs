@@ -1,5 +1,6 @@
 //! Engram's side of the rail: the saved-observations count read from
-//! `engram stats`, and where the companion CLI lives (`railsrc.rs`).
+//! `engram stats`, the projects and recent observations of the MEMORIA
+//! panel, and where the companion CLI lives (`railsrc.rs`).
 
 use std::path::{Path, PathBuf};
 
@@ -27,6 +28,83 @@ pub fn parse_memory(stats: &str) -> Option<Memory> {
         sessions: number_after(stats, "Sessions")?,
         observations: number_after(stats, "Observations")?,
     })
+}
+
+/// One line of `engram projects list`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemProject {
+    pub name: String,
+    pub observations: u64,
+    pub sessions: u64,
+    pub prompts: u64,
+}
+
+/// One observation of `engram context`'s "Recent Observations".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemRecent {
+    pub kind: String,
+    pub title: String,
+}
+
+/// What the MEMORIA panel reads beyond `engram stats`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MemOverview {
+    pub projects: Vec<MemProject>,
+    pub recent: Vec<MemRecent>,
+}
+
+/// Lines like `  leadix   391 obs   186 sessions   253 prompts` of
+/// `engram projects list`. Read from the right so a name with spaces keeps
+/// them; anything that is not that shape (the `Projects (n):` header) is
+/// skipped.
+pub fn parse_projects(text: &str) -> Vec<MemProject> {
+    text.lines()
+        .filter_map(|line| {
+            let w: Vec<&str> = line.split_whitespace().collect();
+            let n = w.len();
+            if n < 7 || w[n - 5] != "obs" || w[n - 3] != "sessions" || w[n - 1] != "prompts" {
+                return None;
+            }
+            Some(MemProject {
+                name: w[..n - 6].join(" "),
+                observations: w[n - 6].parse().ok()?,
+                sessions: w[n - 4].parse().ok()?,
+                prompts: w[n - 2].parse().ok()?,
+            })
+        })
+        .collect()
+}
+
+/// `- [type] **title**: preview` lines under `### Recent Observations` of
+/// `engram context`; continuation lines of a preview are ignored.
+pub fn parse_recent(text: &str) -> Vec<MemRecent> {
+    let Some((_, tail)) = text.split_once("### Recent Observations") else {
+        return Vec::new();
+    };
+    tail.lines()
+        .filter_map(|line| {
+            let rest = line.strip_prefix("- [")?;
+            let (kind, rest) = rest.split_once("] **")?;
+            let (title, _) = rest.split_once("**")?;
+            Some(MemRecent {
+                kind: kind.to_string(),
+                title: title.to_string(),
+            })
+        })
+        .collect()
+}
+
+/// The `n` projects with most observations, ties in their original order.
+pub fn top_projects(projects: &[MemProject], n: usize) -> Vec<&MemProject> {
+    let mut sorted: Vec<&MemProject> = projects.iter().collect();
+    sorted.sort_by_key(|p| std::cmp::Reverse(p.observations));
+    sorted.truncate(n);
+    sorted
+}
+
+/// Sessions of every project together.
+pub fn total_sessions(projects: &[MemProject]) -> u64 {
+    projects.iter().map(|p| p.sessions).sum()
 }
 
 /// Folders where `engram` is installed, for when the PATH the app inherited
@@ -144,5 +222,74 @@ mod tests {
             assert!(dirs.contains(&PathBuf::from(want)), "missing {want}");
         }
         assert!(known_tool_dirs(None, None).is_empty());
+    }
+
+    #[test]
+    fn projects_read_from_the_right_so_names_may_have_spaces() {
+        let text = "Projects (3):\n  leadix       391 obs   186 sessions   253 prompts\n  gentle shell     16 obs   2 sessions   9 prompts\n  broken line obs\n  x 1 obs two sessions 3 prompts\n";
+        assert_eq!(
+            parse_projects(text),
+            vec![
+                MemProject {
+                    name: "leadix".into(),
+                    observations: 391,
+                    sessions: 186,
+                    prompts: 253
+                },
+                MemProject {
+                    name: "gentle shell".into(),
+                    observations: 16,
+                    sessions: 2,
+                    prompts: 9
+                },
+            ]
+        );
+        assert!(parse_projects("").is_empty());
+    }
+
+    #[test]
+    fn recent_observations_come_from_their_section_only() {
+        let text = "### Recent Sessions\n- [x] **no**: nope\n\n### Recent Observations\n- [decision] **Feature doc**: the body\n**Why**: stray\n- [bugfix] **Fix**: ok\n- [config] **Bare**\n";
+        assert_eq!(
+            parse_recent(text),
+            vec![
+                MemRecent {
+                    kind: "decision".into(),
+                    title: "Feature doc".into()
+                },
+                MemRecent {
+                    kind: "bugfix".into(),
+                    title: "Fix".into()
+                },
+                MemRecent {
+                    kind: "config".into(),
+                    title: "Bare".into()
+                },
+            ]
+        );
+        assert!(parse_recent("no section").is_empty());
+    }
+
+    fn project(name: &str, observations: u64, sessions: u64) -> MemProject {
+        MemProject {
+            name: name.into(),
+            observations,
+            sessions,
+            prompts: 0,
+        }
+    }
+
+    #[test]
+    fn top_projects_rank_by_observations_keep_ties_in_order_and_cut_at_n() {
+        let all = vec![
+            project("a", 5, 1),
+            project("b", 50, 2),
+            project("c", 5, 3),
+            project("d", 9, 4),
+        ];
+        let top: Vec<&str> = top_projects(&all, 3).iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(top, ["b", "d", "a"]);
+        assert_eq!(total_sessions(&all), 10);
+        assert!(top_projects(&[], 5).is_empty());
     }
 }
