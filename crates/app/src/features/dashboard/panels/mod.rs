@@ -1,5 +1,3 @@
-#![allow(dead_code, reason = "wired to the dock by the next commit")]
-
 //! The detail panels the SESSION card's rows open (S4): CONSUMO GLOBAL,
 //! INVERSIÓN POR PROYECTO, MEMORIA, MCP and SKILLS.
 //!

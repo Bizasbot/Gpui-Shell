@@ -1,5 +1,3 @@
-#![allow(dead_code, reason = "wired to the dock by the next commit")]
-
 //! Small pieces shared by the rail's cards and detail panels, in the look of
 //! Gentleman Terminal's rail: dark panel ground, 1 px muted borders,
 //! monospace figures and the card accents. Pure decisions (which cell of a

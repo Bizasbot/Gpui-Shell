@@ -5,6 +5,7 @@
 //! card's content comes from the session (`session/dash.rs`).
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -16,6 +17,9 @@ use crate::shared::ui;
 
 /// Folds or unfolds the card with the given title.
 pub type OnToggle = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+
+/// A click or key press that changes dock state.
+pub type OnAction = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// Width of the label column: fits "proyectos" and "contexto".
 const LABEL_WIDTH: f32 = 68. / 16.;
@@ -150,15 +154,8 @@ pub fn text_row(label: String, value: String) -> AnyElement {
         .into_any_element()
 }
 
-/// A row whose value is built from several pieces. With `expandable` the
-/// row shows a chevron on the right and lights up under the pointer (what
-/// opens is a later task).
-pub fn rich_row(
-    id: &'static str,
-    label: &str,
-    pieces: Vec<AnyElement>,
-    expandable: bool,
-) -> AnyElement {
+/// A row whose value is built from several pieces.
+pub fn rich_row(id: &'static str, label: &str, pieces: Vec<AnyElement>) -> AnyElement {
     h_flex()
         .id(id)
         .items_center()
@@ -168,25 +165,106 @@ pub fn rich_row(
         .rounded_sm()
         .text_xs()
         .child(label_cell(label.to_string()))
-        .child(
-            h_flex()
-                .flex_1()
-                .min_w_0()
-                .items_center()
-                .gap_1p5()
-                .overflow_hidden()
-                .text_color(ui::fg())
-                .children(pieces),
+        .child(pieces_cell(pieces))
+        .into_any_element()
+}
+
+fn pieces_cell(pieces: Vec<AnyElement>) -> Div {
+    h_flex()
+        .flex_1()
+        .min_w_0()
+        .items_center()
+        .gap_1p5()
+        .overflow_hidden()
+        .text_color(ui::fg())
+        .children(pieces)
+}
+
+/// What makes a row expandable: its state and what a click does.
+pub struct Expand {
+    pub open: bool,
+    /// The chevron turns instead of jumping.
+    pub animate: bool,
+    /// Tooltip of the row.
+    pub hint: &'static str,
+    pub on_toggle: OnAction,
+    /// The panel under the row while it is open.
+    pub detail: Option<AnyElement>,
+}
+
+/// The row's chevron: right when closed, down when open; it turns over
+/// 160 ms when `animate`.
+fn chevron(id: &'static str, open: bool, animate: bool) -> AnyElement {
+    let icon = Icon::new(IconName::ChevronRight)
+        .xsmall()
+        .text_color(if open { ui::fg() } else { ui::muted() });
+    if animate {
+        icon.with_animation(
+            SharedString::from(format!("{id}-chevron-{open}")),
+            Animation::new(Duration::from_millis(160)).with_easing(ease_out_quint()),
+            move |icon, t| {
+                icon.transform(Transformation::rotate(percentage(
+                    super::panels::chevron_turn(open, t),
+                )))
+            },
         )
-        .when(expandable, |row| {
-            row.cursor_pointer()
-                .hover(|s| s.bg(ui::surface_hover()))
-                .child(
-                    Icon::new(IconName::ChevronRight)
-                        .xsmall()
-                        .text_color(ui::muted()),
-                )
+        .into_any_element()
+    } else {
+        icon.transform(Transformation::rotate(percentage(
+            super::panels::chevron_turn(open, 1.),
+        )))
+        .into_any_element()
+    }
+}
+
+/// A row that opens a detail panel under itself: chevron on the right,
+/// lit under the pointer and when focused, and toggled by click, Enter or
+/// Space.
+pub fn expandable_row(
+    id: &'static str,
+    label: &str,
+    pieces: Vec<AnyElement>,
+    expand: Expand,
+) -> AnyElement {
+    let Expand {
+        open,
+        animate,
+        hint,
+        on_toggle,
+        detail,
+    } = expand;
+    let on_key = on_toggle.clone();
+    let head = h_flex()
+        .id(id)
+        .items_center()
+        .gap_2()
+        .px_1()
+        .mx(px(-4.))
+        .rounded_sm()
+        .text_xs()
+        .cursor_pointer()
+        // The border is always there (transparent) so focus lighting it
+        // does not move the row.
+        .border_1()
+        .border_color(gpui_kit::transparent_black())
+        .when(open, |row| row.bg(ui::surface_hover().opacity(0.5)))
+        .hover(|s| s.bg(ui::surface_hover()))
+        .tab_stop(true)
+        .focus_visible(|s| s.bg(ui::surface_hover()).border_color(ui::accent()))
+        .tooltip(move |window, cx| ui::tooltip(hint).build(window, cx))
+        .on_click(move |_, window, cx| on_toggle(window, cx))
+        .on_key_down(move |event, window, cx| {
+            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                cx.stop_propagation();
+                on_key(window, cx);
+            }
         })
+        .child(label_cell(label.to_string()))
+        .child(pieces_cell(pieces))
+        .child(chevron(id, open, animate));
+    v_flex()
+        .child(head)
+        .when(open, |col| col.children(detail))
         .into_any_element()
 }
 
@@ -240,4 +318,18 @@ pub fn bar(percent: f64, accent: Hsla) -> AnyElement {
                 .bg(accent),
         )
         .into_any_element()
+}
+
+/// Accent color per card, matching Gentleman-Terminal's rail.
+pub fn accent(title: &str) -> Hsla {
+    match title {
+        "SESSION" => rgb(0xD946EF).into(),       // rosa/magenta
+        "HEADS-UP" => rgb(0xF59E0B).into(),      // ámbar
+        "ODD" => rgb(0x7C3AED).into(),           // púrpura
+        "RDD" => rgb(0x2563EB).into(),           // azul
+        "AGENTS" => rgb(0x10B981).into(),        // verde
+        "TODO" => rgb(0xFB923C).into(),          // naranja
+        "FILES·CHANGES" => rgb(0x0D9488).into(), // teal
+        _ => ui::accent(),
+    }
 }

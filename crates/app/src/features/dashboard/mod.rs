@@ -9,6 +9,7 @@
 pub mod panels;
 pub mod rail_card;
 pub mod rail_source;
+pub mod rail_ui;
 pub mod widgets;
 
 use std::collections::HashSet;
@@ -27,7 +28,9 @@ use gpui_kit::*;
 use crate::features::app_update;
 use crate::features::session::SessionView;
 use crate::shared::ui;
+use panels::{OpenRows, PanelCtx, Panels, Row};
 use rail_source::RailData;
+use rail_ui::RailUi;
 
 /// Open or close the card picker.
 pub struct ConfigToggle;
@@ -69,6 +72,10 @@ pub struct DashboardDock {
     rail: Option<(Instant, Arc<RailData>)>,
     /// A reading is being made on a background thread.
     rail_loading: bool,
+    /// Which SESSION rows have their panel open.
+    rows: OpenRows,
+    /// What each panel remembers; see [`panels`].
+    panels: Panels,
 }
 
 impl Default for DashboardDock {
@@ -82,6 +89,8 @@ impl Default for DashboardDock {
             collapsed: ["TODO".to_string()].into_iter().collect(),
             rail: None,
             rail_loading: false,
+            rows: OpenRows::default(),
+            panels: Panels::default(),
         }
     }
 }
@@ -165,6 +174,12 @@ impl DashboardDock {
         shown
     }
 
+    /// Open or close the panel of one SESSION row.
+    pub fn toggle_row(&mut self, row: Row, cx: &mut Context<Self>) {
+        self.rows.toggle(row);
+        cx.notify();
+    }
+
     /// Fold or unfold one card's rows.
     pub fn toggle_card_expand(&mut self, title: &str, cx: &mut Context<Self>) {
         if self.collapsed.contains(title) {
@@ -203,6 +218,32 @@ impl Render for DashboardDock {
         });
         let folder = session.as_ref().map(|s| s.read(cx).cwd().clone());
         let rail = folder.and_then(|folder| self.rail_for(folder, cx));
+        let reduce_motion = cx.reduce_motion();
+        let project = session
+            .as_ref()
+            .map(|s| rail_ui::project_name(s.read(cx).cwd()))
+            .unwrap_or_default();
+        let mut details = std::collections::HashMap::new();
+        let ctx = PanelCtx {
+            rail: rail.as_deref(),
+            project: &project,
+            reduce_motion,
+        };
+        let accent = rail_card::accent("SESSION");
+        for row in Row::ALL {
+            if self.rows.is_open(row) {
+                details.insert(row, self.panels.render(row, &ctx, accent, cx));
+            }
+        }
+        let weak_rows = cx.entity().downgrade();
+        let mut rail_ui = RailUi {
+            rows: self.rows.clone(),
+            on_row: std::rc::Rc::new(move |row, _: &mut Window, cx: &mut App| {
+                let _ = weak_rows.update(cx, |dock, cx| dock.toggle_row(row, cx));
+            }),
+            reduce_motion,
+            details,
+        };
         let collapsed = &self.collapsed;
         let body = match session.as_ref() {
             Some(session) => session.read(cx).render_dashboard_cards(
@@ -210,6 +251,7 @@ impl Render for DashboardDock {
                 collapsed,
                 on_toggle,
                 rail.as_deref(),
+                &mut rail_ui,
             ),
             None => v_flex()
                 .p_2()

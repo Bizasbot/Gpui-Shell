@@ -1,0 +1,51 @@
+//! What the dock hands the session's card builder (`session/dash.rs`) so the
+//! rows it draws can be interactive: which rows are open, what a click does
+//! and the detail panels already built for the open ones. The session owns
+//! the data, the dock the state; this is the seam between them.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::rc::Rc;
+
+use gpui_kit::*;
+
+use super::panels::{OpenRows, Row};
+use super::rail_card;
+
+/// Toggles a row's panel; runs on the dock.
+pub type OnRow = Rc<dyn Fn(Row, &mut Window, &mut App)>;
+
+/// The folder's name, as the SESSION card's project row writes it.
+pub fn project_name(cwd: &Path) -> String {
+    cwd.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| cwd.display().to_string())
+}
+
+pub struct RailUi {
+    pub rows: OpenRows,
+    pub on_row: OnRow,
+    pub reduce_motion: bool,
+    /// Built panels of the open rows, taken by the row that shows them.
+    pub details: HashMap<Row, AnyElement>,
+}
+
+impl RailUi {
+    /// An expandable SESSION row: `pieces` after the label, a chevron that
+    /// turns and, when open, `row`'s panel underneath.
+    pub fn row(&mut self, row: Row, label: &str, pieces: Vec<AnyElement>) -> AnyElement {
+        let on_row = self.on_row.clone();
+        rail_card::expandable_row(
+            row.id(),
+            label,
+            pieces,
+            rail_card::Expand {
+                open: self.rows.is_open(row),
+                animate: self.rows.was_toggled(row) && !self.reduce_motion,
+                hint: row.hint(self.rows.is_open(row)),
+                on_toggle: Rc::new(move |window, cx| on_row(row, window, cx)),
+                detail: self.details.remove(&row),
+            },
+        )
+    }
+}

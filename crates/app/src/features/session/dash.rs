@@ -15,7 +15,9 @@ use gentle_core::activity::format_cost;
 use gentle_core::rail_data::fmt_tokens;
 
 use super::SessionView;
+use crate::features::dashboard::panels::Row;
 use crate::features::dashboard::rail_card;
+use crate::features::dashboard::rail_ui::{self, RailUi};
 use crate::features::dashboard::rail_source::RailData;
 use crate::shared::ui;
 
@@ -39,6 +41,7 @@ impl SessionView {
         collapsed: &HashSet<String>,
         on_toggle: rail_card::OnToggle,
         rail: Option<&RailData>,
+        rail_ui: &mut RailUi,
     ) -> AnyElement {
         let mut root = v_flex().size_full().min_h_0().p_2().gap_2();
         if !self.dashboard_session_in_use() {
@@ -52,7 +55,7 @@ impl SessionView {
             );
         }
         for card in self
-            .dashboard_cards(rail)
+            .dashboard_cards(rail, rail_ui)
             .into_iter()
             .filter(|card| visible.contains(card.title))
         {
@@ -152,15 +155,11 @@ impl SessionView {
     }
 
     /// Every card from the session's live reads.
-    fn dashboard_cards(&self, rail: Option<&RailData>) -> Vec<DashCard> {
+    fn dashboard_cards(&self, rail: Option<&RailData>, rail_ui: &mut RailUi) -> Vec<DashCard> {
         let in_use = self.dashboard_session_in_use();
         let turn_live = self.dashboard_turn_live();
         let cwd = self.cwd().display().to_string();
-        let project = self
-            .cwd()
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| cwd.clone());
+        let project = rail_ui::project_name(self.cwd());
 
         let sections = self.desktop.sections();
         let activity = sections.feed_activity();
@@ -181,7 +180,6 @@ impl SessionView {
                 "dash-row-where",
                 "dónde",
                 vec![rail_card::text(cwd.clone())],
-                false,
             ),
             rail_card::rich_row(
                 "dash-row-project",
@@ -199,13 +197,11 @@ impl SessionView {
                     }
                     pieces
                 },
-                false,
             ),
             rail_card::rich_row(
                 "dash-row-context",
                 "contexto",
                 context_pieces(context_pct, context_tokens, session_accent),
-                false,
             ),
         ];
         if let Some(profile) = self.session_profile() {
@@ -213,10 +209,9 @@ impl SessionView {
                 "dash-row-profile",
                 "perfil",
                 vec![rail_card::text(profile.to_string())],
-                false,
             ));
         }
-        session.extend(rail_rows(rail, &project));
+        session.extend(rail_rows(rail, &project, rail_ui));
         if !in_use {
             session.push(rail_card::text_row("estado".into(), "sin uso".into()));
         }
@@ -471,24 +466,19 @@ fn context_pieces(pct: Option<f64>, tokens: Option<u64>, accent: Hsla) -> Vec<An
     pieces
 }
 
-/// A row whose only content is a placeholder.
-fn placeholder_row(id: &'static str, label: &str, loading: bool, expandable: bool) -> AnyElement {
-    rail_card::rich_row(
-        id,
-        label,
-        vec![rail_card::dim(if loading { LOADING } else { NO_DATA })],
-        expandable,
-    )
+/// A row's pieces while its numbers are loading or missing.
+fn placeholder_pieces(loading: bool) -> Vec<AnyElement> {
+    vec![rail_card::dim(if loading { LOADING } else { NO_DATA })]
 }
 
 /// The SESSION rows fed by [`RailData`]: global, proyectos, memoria, mcp and
-/// skills. All of them carry the chevron (what they open is a later task).
-fn rail_rows(rail: Option<&RailData>, project: &str) -> Vec<AnyElement> {
+/// skills. All of them open a panel under the row (`rail_ui`).
+fn rail_rows(rail: Option<&RailData>, project: &str, rail_ui: &mut RailUi) -> Vec<AnyElement> {
     let loading = rail.is_none();
     let gold = ui::warning();
     let mut rows = Vec::new();
 
-    rows.push(match rail.and_then(|r| r.usage.as_ref()) {
+    let pieces = match rail.and_then(|r| r.usage.as_ref()) {
         Some(report) => {
             let all = &report.all.total;
             let mut pieces = vec![rail_card::text(format!("Σ {} tok", fmt_tokens(all.tok)))];
@@ -496,67 +486,59 @@ fn rail_rows(rail: Option<&RailData>, project: &str) -> Vec<AnyElement> {
                 pieces.push(rail_card::pill(cost, gold));
             }
             pieces.push(rail_card::dim("total"));
-            rail_card::rich_row("dash-row-global", "global", pieces, true)
+            pieces
         }
-        None => placeholder_row("dash-row-global", "global", loading, true),
-    });
+        None => placeholder_pieces(loading),
+    };
+    rows.push(rail_ui.row(Row::Global, "global", pieces));
 
-    rows.push(
-        match rail
-            .and_then(|r| r.usage.as_ref())
-            .and_then(|u| u.project(project))
-        {
-            Some(named) => {
-                let mut pieces = vec![
-                    rail_card::text(named.name.clone()),
-                    rail_card::dim(format!("{} tok", fmt_tokens(named.agg.tok))),
-                ];
-                if let Some(cost) = named.agg.cost_text() {
-                    pieces.push(rail_card::pill(cost, gold));
-                }
-                rail_card::rich_row("dash-row-projects", "proyectos", pieces, true)
+    let pieces = match rail
+        .and_then(|r| r.usage.as_ref())
+        .and_then(|u| u.project(project))
+    {
+        Some(named) => {
+            let mut pieces = vec![
+                rail_card::text(named.name.clone()),
+                rail_card::dim(format!("{} tok", fmt_tokens(named.agg.tok))),
+            ];
+            if let Some(cost) = named.agg.cost_text() {
+                pieces.push(rail_card::pill(cost, gold));
             }
-            None => placeholder_row("dash-row-projects", "proyectos", loading, true),
-        },
-    );
-
-    rows.push(match rail.map(|r| r.memory.as_ref()) {
-        Some(Some(memory)) => rail_card::rich_row(
-            "dash-row-memory",
-            "memoria",
-            vec![
-                rail_card::dot(ui::success()),
-                rail_card::text("engram"),
-                rail_card::dim("conectado"),
-                rail_card::dim(format!("{} guardadas", memory.observations)),
-            ],
-            true,
-        ),
-        _ => placeholder_row("dash-row-memory", "memoria", loading, true),
-    });
-
-    rows.push(match rail.and_then(|r| r.mcp_servers) {
-        Some(n) => {
-            let dots: Vec<AnyElement> = (0..n.min(12)).map(|_| rail_card::dot(ui::muted())).collect();
-            let mut pieces = vec![rail_card::text(format!("{n} configurados"))];
-            pieces.extend(dots);
-            rail_card::rich_row("dash-row-mcp", "mcp", pieces, true)
+            pieces
         }
-        None => placeholder_row("dash-row-mcp", "mcp", loading, true),
-    });
+        None => placeholder_pieces(loading),
+    };
+    rows.push(rail_ui.row(Row::Projects, "proyectos", pieces));
 
-    rows.push(match rail.and_then(|r| r.skills) {
-        Some(c) => rail_card::rich_row(
-            "dash-row-skills",
-            "skills",
-            vec![rail_card::text(format!(
-                "{} instaladas · {} activas · {} usadas",
-                c.installed, c.active, c.used
-            ))],
-            true,
-        ),
-        None => placeholder_row("dash-row-skills", "skills", loading, true),
-    });
+    let pieces = match rail.map(|r| r.memory.as_ref()) {
+        Some(Some(memory)) => vec![
+            rail_card::dot(ui::success()),
+            rail_card::text("engram"),
+            rail_card::dim("conectado"),
+            rail_card::dim(format!("{} guardadas", memory.observations)),
+        ],
+        _ => placeholder_pieces(loading),
+    };
+    rows.push(rail_ui.row(Row::Memory, "memoria", pieces));
+
+    let pieces = match rail.and_then(|r| r.mcp_servers) {
+        Some(n) => {
+            let mut pieces = vec![rail_card::text(format!("{n} configurados"))];
+            pieces.extend((0..n.min(12)).map(|_| rail_card::dot(ui::muted())));
+            pieces
+        }
+        None => placeholder_pieces(loading),
+    };
+    rows.push(rail_ui.row(Row::Mcp, "mcp", pieces));
+
+    let pieces = match rail.and_then(|r| r.skills) {
+        Some(c) => vec![rail_card::text(format!(
+            "{} instaladas · {} activas · {} usadas",
+            c.installed, c.active, c.used
+        ))],
+        None => placeholder_pieces(loading),
+    };
+    rows.push(rail_ui.row(Row::Skills, "skills", pieces));
     rows
 }
 
@@ -584,16 +566,7 @@ fn is_open_todo(status: &str) -> bool {
 
 /// Accent color per card, matching Gentleman-Terminal's rail.
 fn card_accent(title: &str) -> Hsla {
-    match title {
-        "SESSION" => rgb(0xD946EF).into(), // rosa/magenta
-        "HEADS-UP" => rgb(0xF59E0B).into(), // ámbar
-        "ODD" => rgb(0x7C3AED).into(),      // púrpura
-        "RDD" => rgb(0x2563EB).into(),      // azul
-        "AGENTS" => rgb(0x10B981).into(),   // verde
-        "TODO" => rgb(0xFB923C).into(),     // naranja
-        "FILES·CHANGES" => rgb(0x0D9488).into(), // teal
-        _ => ui::accent(),
-    }
+    rail_card::accent(title)
 }
 
 /// One changed file row: `path  +added -deleted status`.
