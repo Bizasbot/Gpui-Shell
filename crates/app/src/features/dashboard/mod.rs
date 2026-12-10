@@ -6,6 +6,7 @@
 //! Configurable: the gear button opens a card picker; each choice takes
 //! effect live. Events are handled by the workspace (`ensure_sidebar_dashboard`).
 
+pub mod rail_card;
 pub mod rail_source;
 
 use std::collections::HashSet;
@@ -222,12 +223,12 @@ impl Render for DashboardDock {
             "RDD: …"
         } else {
             match rdd_on {
-                Some(true) => "RDD: ON",
-                Some(false) => "RDD: OFF",
+                Some(true) => "RDD: activo",
+                Some(false) => "RDD: inactivo",
                 None => "RDD: —",
             }
         };
-        let odd_label = if odd_on { "ODD: ON" } else { "ODD: OFF" };
+        let odd_label = if odd_on { "ODD: activo" } else { "ODD: inactivo" };
         v_flex()
             .id("dashboard-scroll")
             .size_full()
@@ -246,14 +247,14 @@ impl Render for DashboardDock {
                             .text_base()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(ui::fg())
-                            .child("Dashboard"),
+                            .child("Panel"),
                     )
                     .child(
                         Button::new("dashboard-config")
                             .ghost()
                             .xsmall()
                             .icon(Icon::new(IconName::Settings))
-                            .tooltip("Configure cards")
+                            .tooltip("Configurar tarjetas")
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(ConfigToggle))),
                     ),
             )
@@ -275,7 +276,7 @@ impl Render for DashboardDock {
                             .ghost()
                             .xsmall()
                             .label(rdd_label)
-                            .tooltip("Activar/desactivar RDD (review mode)")
+                            .tooltip("Activar/desactivar RDD (modo de revisión)")
                             .when(!rdd_supported || rdd_changing, |b| b.disabled(true))
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(ToggleRdd))),
                     ),
@@ -323,8 +324,8 @@ impl Render for DashboardDock {
                 )
             })
             .child(div().flex_1().min_h_0().child(body))
-            .children(config.into_iter())
-            .children(self.render_update(cx).into_iter())
+            .children(config)
+            .children(self.render_update(cx))
     }
 }
 
@@ -345,7 +346,7 @@ impl DashboardDock {
                     .px_2()
                     .py_1()
                     .child(Icon::new(IconName::Loader).xsmall().text_color(ui::accent()))
-                    .child("Checking for updates…")
+                    .child("Buscando actualizaciones…")
                     .into_any_element(),
             ),
             US::Available(release) | US::Failed { release: Some(release), .. } => {
@@ -368,13 +369,13 @@ impl DashboardDock {
                                         .text_xs()
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(ui::fg())
-                                        .child(format!("Gentle Shell {} is available", release.version)),
+                                        .child(format!("Gentle Shell {} disponible", release.version)),
                                 )
                                 .child(
                                     div()
                                         .text_xs()
                                         .text_color(ui::muted())
-                                        .child(format!("you have {}", app_update::CURRENT)),
+                                        .child(format!("tenés {}", app_update::CURRENT)),
                                 ),
                         )
                         .child(
@@ -382,7 +383,7 @@ impl DashboardDock {
                                 .ghost()
                                 .xsmall()
                                 .icon(Icon::new(IconName::ArrowDown))
-                                .label(if problem.is_some() { "Try again" } else { "Update" })
+                                .label(if problem.is_some() { "Reintentar" } else { "Actualizar" })
                                 .on_click(|_, _, cx| app_update::install(cx)),
                         )
                         .when_some(problem.clone(), |d, problem| {
@@ -402,8 +403,8 @@ impl DashboardDock {
                     .child(
                         div().text_xs().text_color(ui::fg()).child(
                             match status {
-                                US::Downloading { .. } => "Downloading update…",
-                                US::Installing { .. } => "Installing update…",
+                                US::Downloading { .. } => "Descargando actualización…",
+                                US::Installing { .. } => "Instalando actualización…",
                                 _ => unreachable!(),
                             }
                         ),
@@ -425,14 +426,14 @@ impl DashboardDock {
                                     .text_xs()
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(ui::fg())
-                                    .child(format!("Update {} ready", release.version)),
+                                    .child(format!("Actualización {} lista", release.version)),
                             ),
                     )
                     .child(
                         Button::new("dashboard-update-restart")
                             .ghost()
                             .xsmall()
-                            .label("Restart now")
+                            .label("Reiniciar ahora")
                             .on_click(|_, _, cx| app_update::restart(cx)),
 
                     )
@@ -460,7 +461,7 @@ impl DashboardDock {
             );
         for title in ALL_CARDS {
             let checked = self.visible.contains(title);
-            let label = title.to_string();
+            let label = rail_card::display_title(title).to_string();
             let key = title.to_string();
             root = root.child(
                 h_flex()
