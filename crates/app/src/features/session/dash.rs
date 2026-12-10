@@ -17,6 +17,7 @@ use gentle_core::rail_data::fmt_tokens;
 use super::SessionView;
 use crate::features::dashboard::panels::Row;
 use crate::features::dashboard::rail_card;
+use crate::features::dashboard::rdd_layers::{Layer, layers};
 use crate::features::dashboard::rail_ui::{self, RailUi};
 use crate::features::dashboard::rail_source::RailData;
 use crate::shared::ui;
@@ -60,6 +61,7 @@ impl SessionView {
             .filter(|card| visible.contains(card.title))
         {
             let accent = card.accent;
+            let header = rail_ui.headers.remove(card.title);
             let mut body: Vec<AnyElement> = Vec::new();
             if let Some((pct, label)) = &card.progress {
                 body.push(
@@ -90,6 +92,7 @@ impl SessionView {
                 accent,
                 collapsed.contains(card.title),
                 on_toggle.clone(),
+                header,
                 body,
             ));
         }
@@ -122,6 +125,11 @@ impl SessionView {
     /// machine-wide (Global) setting wins over the clone's, so turning
     /// "off" only the clone would leave RDD on. Mirrors the review chip's
     /// rows in `view/review.rs` (`clone_target` / `global_target`).
+    /// The two RDD layers, for the card the caret opens.
+    pub(crate) fn dashboard_review_layers(&self) -> Option<[Layer; 2]> {
+        self.desktop.review().mode().map(layers)
+    }
+
     pub(crate) fn dashboard_review_request(&mut self, cx: &mut Context<Self>) {
         let Some(mode) = self.desktop.review().mode().copied() else {
             return;
@@ -230,7 +238,9 @@ impl SessionView {
         }
 
         // ODD card: the current phase from the session feed.
-        let odd = if turn_live {
+        let odd = if !rail_ui.odd_on {
+            vec![("—".into(), "desactivado".into())]
+        } else if turn_live {
             vec![
                 (
                     "fase".into(),
@@ -252,6 +262,10 @@ impl SessionView {
 
         // RDD card: the review-mode watch state reported by the peer.
         let rdd_enabled = self.dashboard_review_mode();
+        let mut rdd_custom = Vec::new();
+        if let Some(layers) = rail_ui.rdd_layers.take() {
+            rdd_custom.push(layers);
+        }
         let rdd = vec![
             (
                 "reseña".into(),
@@ -406,7 +420,7 @@ impl SessionView {
                 accent: card_accent("RDD"),
                 progress: None,
                 rows: rdd,
-                custom: Vec::new(),
+                custom: rdd_custom,
             },
             DashCard {
                 title: "AGENTS",

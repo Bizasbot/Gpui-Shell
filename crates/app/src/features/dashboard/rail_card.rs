@@ -78,12 +78,14 @@ fn title_chip(title: &str, accent: Hsla) -> Div {
 }
 
 /// A card: bordered box in `accent`, `title` chip on its top edge, the fold
-/// button on the right of that edge and `body` inside (hidden when folded).
+/// button on the right of that edge (with `header`, a switch or such, before
+/// it) and `body` inside (hidden when folded).
 pub fn frame(
     title: &'static str,
     accent: Hsla,
     collapsed: bool,
     on_toggle: OnToggle,
+    header: Option<AnyElement>,
     body: Vec<AnyElement>,
 ) -> AnyElement {
     div()
@@ -115,6 +117,10 @@ pub fn frame(
                 .right(px(6.))
                 .rounded_md()
                 .bg(ui::panel())
+                .flex()
+                .items_center()
+                .gap_1()
+                .when_some(header, |d, header| d.child(header))
                 .child(
                     Button::new(SharedString::from(format!("dash-expand-{title}")))
                         .ghost()

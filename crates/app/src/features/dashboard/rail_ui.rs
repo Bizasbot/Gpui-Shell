@@ -28,6 +28,12 @@ pub struct RailUi {
     pub reduce_motion: bool,
     /// Built panels of the open rows, taken by the row that shows them.
     pub details: HashMap<Row, AnyElement>,
+    /// Pieces for a card's top edge (the ODD and RDD switches), by title.
+    pub headers: HashMap<&'static str, AnyElement>,
+    /// The RDD layers card, built while its caret has it open.
+    pub rdd_layers: Option<AnyElement>,
+    /// ODD is turned on; off, its card only says so.
+    pub odd_on: bool,
 }
 
 impl RailUi {

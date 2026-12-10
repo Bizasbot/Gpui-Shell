@@ -7,6 +7,8 @@
 //! effect live. Events are handled by the workspace (`ensure_sidebar_dashboard`).
 
 pub mod panels;
+pub mod rdd_layers;
+pub mod switches;
 pub mod rail_card;
 pub mod rail_source;
 pub mod rail_ui;
@@ -14,6 +16,7 @@ pub mod widgets;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -24,6 +27,7 @@ use gpui_kit::component::{h_flex, Icon, Sizable as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::component::Disableable as _;
 use gpui_kit::*;
+use pi_rpc::desktop_rpc::ReviewScope;
 
 use crate::features::app_update;
 use crate::features::session::SessionView;
@@ -31,6 +35,7 @@ use crate::shared::ui;
 use panels::{OpenRows, PanelCtx, Panels, Row};
 use rail_source::RailData;
 use rail_ui::RailUi;
+use widgets::OnPick;
 
 /// Open or close the card picker.
 pub struct ConfigToggle;
@@ -72,6 +77,8 @@ pub struct DashboardDock {
     rail: Option<(Instant, Arc<RailData>)>,
     /// A reading is being made on a background thread.
     rail_loading: bool,
+    /// The RDD layers card is open.
+    rdd_layers_open: bool,
     /// Which SESSION rows have their panel open.
     rows: OpenRows,
     /// What each panel remembers; see [`panels`].
@@ -89,6 +96,7 @@ impl Default for DashboardDock {
             collapsed: ["TODO".to_string()].into_iter().collect(),
             rail: None,
             rail_loading: false,
+            rdd_layers_open: false,
             rows: OpenRows::default(),
             panels: Panels::default(),
         }
@@ -180,6 +188,19 @@ impl DashboardDock {
         cx.notify();
     }
 
+    /// Open or close the RDD layers card.
+    pub fn toggle_rdd_layers(&mut self, cx: &mut Context<Self>) {
+        self.rdd_layers_open = !self.rdd_layers_open;
+        cx.notify();
+    }
+
+    /// Ask for reviews on or off in one layer; Gentle Shell confirms first.
+    fn flip_rdd_layer(&mut self, scope: ReviewScope, enabled: bool, cx: &mut Context<Self>) {
+        if let Some(session) = self.session.as_ref().and_then(WeakEntity::upgrade) {
+            session.update(cx, |s, cx| s.request_review_mode(enabled, scope, cx));
+        }
+    }
+
     /// Fold or unfold one card's rows.
     pub fn toggle_card_expand(&mut self, title: &str, cx: &mut Context<Self>) {
         if self.collapsed.contains(title) {
@@ -195,12 +216,8 @@ impl Render for DashboardDock {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::shared::diagnostics::render("DashboardDock");
         let session = self.session.as_ref().and_then(WeakEntity::upgrade);
-        let mut visible = self.visible.clone();
-        if !self.odd_enabled {
-            visible.remove("ODD");
-        }
-        let visible = &visible;
-        let (rdd_on, rdd_supported, rdd_changing, rdd_confirmation) = session
+        let visible = &self.visible.clone();
+        let (rdd_on, rdd_supported, rdd_changing, rdd_confirmation, layers) = session
             .as_ref()
             .map(|s| {
                 let s = s.read(cx);
@@ -209,9 +226,10 @@ impl Render for DashboardDock {
                     s.dashboard_review_supported(),
                     s.dashboard_review_changing(),
                     s.dashboard_review_confirmation(),
+                    s.dashboard_review_layers(),
                 )
             })
-            .unwrap_or((None, false, false, None));
+            .unwrap_or((None, false, false, None, None));
         let weak = cx.entity().downgrade();
         let on_toggle = std::rc::Rc::new(move |title: &str, _: &mut Window, cx: &mut App| {
             let _ = weak.update(cx, |dock, cx| dock.toggle_card_expand(title, cx));
@@ -236,6 +254,43 @@ impl Render for DashboardDock {
             }
         }
         let weak_rows = cx.entity().downgrade();
+        let flip = |emit: fn(&mut Context<Self>)| {
+            let weak = cx.entity().downgrade();
+            Rc::new(move |_: bool, _: &mut Window, cx: &mut App| {
+                let _ = weak.update(cx, |_, cx| emit(cx));
+            }) as OnPick<bool>
+        };
+        let mut headers = std::collections::HashMap::new();
+        headers.insert(
+            "ODD",
+            switches::odd_header(self.odd_enabled, flip(|cx| cx.emit(ToggleOdd))),
+        );
+        let weak_caret = cx.entity().downgrade();
+        headers.insert(
+            "RDD",
+            switches::rdd_header(
+                rdd_on,
+                rdd_changing || !rdd_supported,
+                self.rdd_layers_open,
+                flip(|cx| cx.emit(ToggleRdd)),
+                Rc::new(move |_, _: &mut Window, cx: &mut App| {
+                    let _ = weak_caret.update(cx, |dock, cx| dock.toggle_rdd_layers(cx));
+                }),
+            ),
+        );
+        let weak_layer = cx.entity().downgrade();
+        let layers_card = layers
+            .filter(|_| self.rdd_layers_open)
+            .map(|layers| {
+                rdd_layers::render(
+                    layers,
+                    rdd_changing,
+                    rail_card::accent("RDD"),
+                    Rc::new(move |(scope, on), _: &mut Window, cx: &mut App| {
+                        let _ = weak_layer.update(cx, |dock, cx| dock.flip_rdd_layer(scope, on, cx));
+                    }),
+                )
+            });
         let mut rail_ui = RailUi {
             rows: self.rows.clone(),
             on_row: std::rc::Rc::new(move |row, _: &mut Window, cx: &mut App| {
@@ -243,6 +298,9 @@ impl Render for DashboardDock {
             }),
             reduce_motion,
             details,
+            headers,
+            rdd_layers: layers_card,
+            odd_on: self.odd_enabled,
         };
         let collapsed = &self.collapsed;
         let body = match session.as_ref() {
@@ -265,6 +323,9 @@ impl Render for DashboardDock {
         } else {
             None
         };
+        // Toolbar buttons only for a card the picker hid (its switch is gone).
+        let odd_shown = self.visible.contains("ODD");
+        let rdd_shown = self.visible.contains("RDD");
         let odd_on = self.odd_enabled;
         let rdd_label = if rdd_changing {
             "RDD: …"
@@ -310,8 +371,10 @@ impl Render for DashboardDock {
                     .px_2()
                     .pb_1()
                     .gap_2()
+                    .when(odd_shown && rdd_shown, |d| d.hidden())
                     .child(
                         Button::new("dashboard-odd-toggle")
+                            .when(odd_shown, |b| b.hidden())
                             .ghost()
                             .xsmall()
                             .label(odd_label)
@@ -320,6 +383,7 @@ impl Render for DashboardDock {
                     )
                     .child(
                         Button::new("dashboard-rdd-toggle")
+                            .when(rdd_shown, |b| b.hidden())
                             .ghost()
                             .xsmall()
                             .label(rdd_label)
