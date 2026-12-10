@@ -195,6 +195,25 @@ pub fn auto_connect_json(on: bool) -> String {
     format!("{}\n", json!({ "connectOnStart": on }))
 }
 
+/// What the panel tells the user right after "iniciar sesión" on `name`:
+/// the command that was started when the server names a login provider, or
+/// how to do it by hand in a Gentle Shell tab when it does not.
+pub fn login_hint(name: &str, provider: Option<&str>) -> String {
+    match provider {
+        Some(provider) => format!(
+            "El acceso de {name} venció. Se inició «gentle-shell auth login {provider}»: completalo en el navegador y este panel se actualiza solo."
+        ),
+        None => format!(
+            "Abrí una pestaña de Gentle Shell y escribí /mcp: elegí {name}, iniciá sesión y después tocá ↻ acá."
+        ),
+    }
+}
+
+/// The hint once a watched login finished and the server answered.
+pub fn login_done(name: &str) -> String {
+    format!("{name}: sesión iniciada, conectado.")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -377,5 +396,18 @@ mod tests {
         assert!(!parse_auto_connect(""));
         assert!(!parse_auto_connect("{"));
         assert!(!parse_auto_connect("{\"connectOnStart\":\"true\"}"));
+    }
+
+    #[test]
+    fn the_login_hint_names_the_command_or_the_manual_way() {
+        assert_eq!(
+            login_hint("radius", Some("radius")),
+            "El acceso de radius venció. Se inició «gentle-shell auth login radius»: completalo en el navegador y este panel se actualiza solo."
+        );
+        assert_eq!(
+            login_hint("notion", None),
+            "Abrí una pestaña de Gentle Shell y escribí /mcp: elegí notion, iniciá sesión y después tocá ↻ acá."
+        );
+        assert_eq!(login_done("notion"), "notion: sesión iniciada, conectado.");
     }
 }
