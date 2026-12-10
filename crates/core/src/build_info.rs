@@ -108,18 +108,6 @@ impl BuildInfo {
         }
         parts.join(" · ")
     }
-
-    /// The line under the hero: `● sesión activa · v0.1.30`, or the quiet
-    /// `○ sin sesión · v0.1.30` while no agent is shown.
-    pub fn session_line(&self, active: bool) -> String {
-        let dot = if active { "●" } else { "○" };
-        let state = if active {
-            "sesión activa"
-        } else {
-            "sin sesión"
-        };
-        format!("{dot} {state} · v{}", self.version)
-    }
 }
 
 /// A reported version without blanks or a leading `v`; none when empty.
@@ -229,12 +217,5 @@ mod tests {
         ] {
             assert_eq!(build_date(bad), None, "{bad}");
         }
-    }
-
-    #[test]
-    fn session_line_carries_the_plain_version() {
-        let build = info(Some("2ed03eb"), None, None);
-        assert_eq!(build.session_line(true), "● sesión activa · v0.1.30");
-        assert_eq!(build.session_line(false), "○ sin sesión · v0.1.30");
     }
 }
