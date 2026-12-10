@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+pub mod scope;
+
 /// A skill found on disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Skill {
