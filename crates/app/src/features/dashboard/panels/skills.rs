@@ -295,10 +295,300 @@ fn flip(
     });
 }
 
+/// A small pill button; a `disabled` one dims and ignores clicks.
+fn chip(
+    id: impl Into<ElementId>,
+    label: String,
+    on: bool,
+    disabled: bool,
+    tip: Option<String>,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let accent = ui::fg();
+    div()
+        .id(id)
+        .px_1p5()
+        .py(px(1.))
+        .rounded_md()
+        .text_size(rems(10.5 / 16.))
+        .border_1()
+        .when(on, |d| {
+            d.text_color(accent)
+                .bg(accent.opacity(0.12))
+                .border_color(accent.opacity(0.45))
+        })
+        .when(!on, |d| {
+            d.text_color(ui::muted()).border_color(ui::border())
+        })
+        .when(disabled, |d| {
+            d.opacity(0.45).cursor(CursorStyle::OperationNotAllowed)
+        })
+        .when(!disabled, |d| {
+            d.cursor_pointer()
+                .tab_stop(true)
+                .hover(|d| d.text_color(ui::fg()).bg(ui::surface_hover()))
+                .focus_visible(|d| d.border_color(ui::fg()))
+                .on_click(move |_, window, cx| on_click(window, cx))
+        })
+        .when_some(tip, |d, tip| {
+            d.tooltip(move |window, cx| ui::tooltip(tip.clone()).build(window, cx))
+        })
+        .child(label)
+}
+
+/// One skill: switch, name, ◆ when the project overrides the terminal, the
+/// usage bar, the reads and the last read.
+struct RowView<'a> {
+    i: usize,
+    row: &'a SkillRow,
+    on: bool,
+    differs: bool,
+    max: u64,
+    now: u64,
+    busy: bool,
+}
+
+fn skill_row(v: RowView, on_flip: OnPick<bool>) -> Stateful<Div> {
+    let RowView {
+        i,
+        row,
+        on,
+        differs,
+        max,
+        now,
+        busy,
+    } = v;
+    let live = is_live(row.last_used, now);
+    let tip = if row.description.is_empty() {
+        row.path.clone()
+    } else {
+        format!("{}\n{}", row.description, row.path)
+    };
+    h_flex()
+        .id(("skill-row", i))
+        .gap_1p5()
+        .items_center()
+        .h(rems(ROW_REMS))
+        .px_1()
+        .rounded_sm()
+        .font_family(ui::mono())
+        .text_size(rems(11. / 16.))
+        .when(live, |d| d.bg(ui::success().opacity(0.10)))
+        .when(!on, |d| d.opacity(0.5))
+        .tooltip(move |window, cx| ui::tooltip(tip.clone()).build(window, cx))
+        .child(widgets::switch(("skill-switch", i), on, busy, on_flip))
+        .child(
+            div()
+                .flex_1()
+                .min_w(rems(3.))
+                .truncate()
+                .text_color(if live { ui::success() } else { ui::fg() })
+                .child(row.name.clone()),
+        )
+        .child(
+            div()
+                .w(rems(0.7))
+                .flex_shrink_0()
+                .text_color(ui::warning())
+                .child(if differs { "◆" } else { "" }),
+        )
+        .child(widgets::meter(
+            f64::from(usage_percent(row.uses, max)),
+            USAGE_CELLS,
+            row.uses > 0,
+        ))
+        .child(
+            div()
+                .w(rems(1.6))
+                .flex_shrink_0()
+                .text_right()
+                .text_color(ui::warning())
+                .child(row.uses.to_string()),
+        )
+        .child(
+            div()
+                .w(rems(4.))
+                .flex_shrink_0()
+                .text_right()
+                .text_color(ui::faint())
+                .child(ago_text(now, row.last_used)),
+        )
+}
+
+fn note(text: impl Into<SharedString>) -> Div {
+    div()
+        .text_size(rems(10. / 16.))
+        .text_color(ui::faint())
+        .child(text.into())
+}
+
+/// The footer line for the current scope.
+fn scope_note(scope: Scope) -> &'static str {
+    match scope {
+        Scope::Terminal => {
+            "interruptor = on/off en toda la terminal · rige desde la próxima sesión"
+        }
+        Scope::Project => {
+            "interruptor = on/off solo en este proyecto (.pi/settings.json) · ◆ = distinta de la terminal · rige desde la próxima sesión"
+        }
+    }
+}
+
 /// The panel's body.
 pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>) -> AnyElement {
     if let Some(rail) = ctx.rail {
         refresh(state, &rail.folder, cx);
     }
-    super::placeholder()
+    let Some(report) = state.report.as_ref() else {
+        return super::placeholder();
+    };
+    let handle = cx.entity().downgrade();
+    let scope = state.scope();
+    let now = now_secs();
+    let on = |r: &SkillRow| state.on_in(r, scope);
+    let on_scope = |r: &SkillRow, s: Scope| state.on_in(r, s);
+    let rows = &report.rows;
+
+    let active = rows.iter().filter(|r| on(r)).count();
+    let used = rows.iter().filter(|r| view::is_used(r, now)).count();
+    let differing = if state.has_project() {
+        rows.iter().filter(|r| view::differs(r, &on_scope)).count()
+    } else {
+        0
+    };
+
+    let set_scope = |s: Scope| {
+        let handle = handle.clone();
+        move |_: &mut Window, cx: &mut App| {
+            let _ = handle.update(cx, |dock, cx| {
+                dock.panels.skills.scope = s;
+                dock.panels.skills.error = None;
+                cx.notify();
+            });
+        }
+    };
+    let project_tip = match report.project.as_deref() {
+        Some(p) => format!(
+            "Solo este proyecto ({}): pisa lo que diga la terminal",
+            p.file_name().map_or_else(
+                || p.display().to_string(),
+                |n| n.to_string_lossy().into_owned()
+            )
+        ),
+        None => "La pestaña activa no está dentro de un proyecto".to_string(),
+    };
+    let scope_bar = h_flex()
+        .gap_1()
+        .items_center()
+        .child(note("ámbito"))
+        .child(chip(
+            "skills-scope-terminal",
+            "terminal".into(),
+            scope == Scope::Terminal,
+            false,
+            Some("Vale para toda la terminal y todos los proyectos".into()),
+            set_scope(Scope::Terminal),
+        ))
+        .child(chip(
+            "skills-scope-project",
+            "proyecto".into(),
+            scope == Scope::Project,
+            !state.has_project(),
+            Some(project_tip),
+            set_scope(Scope::Project),
+        ))
+        .child(
+            div()
+                .ml_auto()
+                .text_size(rems(10. / 16.))
+                .text_color(ui::warning())
+                .child(if differing > 0 {
+                    differing_text(differing)
+                } else {
+                    String::new()
+                }),
+        );
+
+    let filters = h_flex()
+        .gap_1()
+        .flex_wrap()
+        .children(SkillFilter::ALL.map(|f| {
+            let handle = handle.clone();
+            chip(
+                ("skills-filter", f as usize),
+                format!("{} {}", f.label(), view::count(f, rows, &on, now)),
+                state.filter == f,
+                false,
+                None,
+                move |_, cx| {
+                    let _ = handle.update(cx, |dock, cx| {
+                        dock.panels.skills.filter = f;
+                        cx.notify();
+                    });
+                },
+            )
+        }));
+
+    let max = max_uses(rows);
+    let list = rows
+        .iter()
+        .filter(|r| state.filter.matches(r, on(r), now))
+        .enumerate()
+        .map(|(i, r)| {
+            let (path, name) = (r.path.clone(), r.name.clone());
+            let on_flip: OnPick<bool> = {
+                let handle = handle.clone();
+                Rc::new(move |want, _, cx| {
+                    flip(handle.clone(), cx, path.clone(), name.clone(), scope, want);
+                })
+            };
+            let view = RowView {
+                i,
+                row: r,
+                on: on(r),
+                differs: state.has_project() && view::differs(r, &on_scope),
+                max,
+                now,
+                busy: state.pending.contains(&(scope, r.path.clone())),
+            };
+            skill_row(view, on_flip)
+        })
+        .collect::<Vec<_>>();
+    let empty = list.is_empty();
+
+    v_flex()
+        .gap_1p5()
+        .child(
+            div()
+                .text_size(rems(11. / 16.))
+                .text_color(ui::muted())
+                .child(view::summary(rows.len(), active, used)),
+        )
+        .child(scope_bar)
+        .child(filters)
+        .child(
+            h_flex()
+                .px_1()
+                .justify_between()
+                .child(note("más usadas primero"))
+                .child(note("veces · último uso")),
+        )
+        .child(
+            v_flex()
+                .id("skills-list")
+                .max_h(rems(VISIBLE_ROWS * ROW_REMS))
+                .overflow_y_scroll()
+                .children(list)
+                .when(empty, |d| d.child(note("ninguna skill en esta pestaña"))),
+        )
+        .when_some(state.error.clone(), |d, e| {
+            d.child(
+                div()
+                    .text_size(rems(10.5 / 16.))
+                    .text_color(ui::danger())
+                    .child(e),
+            )
+        })
+        .child(note(scope_note(scope)))
+        .into_any_element()
 }
