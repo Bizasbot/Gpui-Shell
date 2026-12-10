@@ -11,7 +11,10 @@ use std::sync::Arc;
 use crate::transcript::{Block, Item, ToolStatus, Transcript};
 
 pub mod classify;
+pub mod tracker;
 
+#[cfg(test)]
+mod tests;
 
 pub use classify::{Context, ContextSet};
 
