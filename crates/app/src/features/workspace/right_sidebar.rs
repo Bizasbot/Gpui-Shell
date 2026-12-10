@@ -71,15 +71,6 @@ impl Workspace {
             return;
         }
         let view = cx.new(|_| crate::features::dashboard::DashboardDock::default());
-        let _ = cx.subscribe_in(
-            &view,
-            window,
-            |this, _, _: &crate::features::dashboard::Close, _, cx| {
-                if this.sidebar_dashboard_active && this.sidebar_visible {
-                    this.toggle_sidebar(cx);
-                }
-            },
-        );
         let card_sub = cx.subscribe_in(
             &view,
             window,

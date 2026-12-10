@@ -93,7 +93,36 @@ fn ensure_writable(dir: &Path) -> Result<(), Problem> {
             let _ = fs::remove_file(&probe);
             Ok(())
         }
-        Err(_) => Err(not_writable(dir)),
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => Err(not_writable(dir)),
+        Err(e) => Err(Problem::new(format!(
+            "Gentle Shell couldn't write to {}: {e}",
+            dir.display()
+        ))),
+    }
+}
+
+/// Windows reports a file briefly held by an antivirus scan or the indexer
+/// as a sharing violation (32) or access denied (5): worth retrying.
+fn is_transient_lock(error: &io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(32 | 5))
+}
+
+/// Run `op`, retrying up to `attempts` times, `pause` apart, while the error
+/// is a transient file lock.
+fn retry_locked<T>(
+    attempts: u32,
+    pause: std::time::Duration,
+    mut op: impl FnMut() -> io::Result<T>,
+) -> io::Result<T> {
+    let mut tries = 1;
+    loop {
+        match op() {
+            Err(e) if tries < attempts && is_transient_lock(&e) => {
+                tries += 1;
+                std::thread::sleep(pause);
+            }
+            other => return other,
+        }
     }
 }
 
@@ -157,8 +186,10 @@ pub(super) fn old_exe(exe: &Path) -> PathBuf {
 pub(super) fn replace_running_exe(target: &Path, new: &Path) -> io::Result<()> {
     let old = old_exe(target);
     let _ = fs::remove_file(&old);
-    fs::rename(target, &old)?;
-    let moved = fs::rename(new, target).or_else(|_| fs::copy(new, target).map(drop));
+    let pause = std::time::Duration::from_millis(200);
+    retry_locked(5, pause, || fs::rename(target, &old))?;
+    let moved = retry_locked(5, pause, || fs::rename(new, target))
+        .or_else(|_| retry_locked(5, pause, || fs::copy(new, target).map(drop)));
     if let Err(error) = moved {
         let _ = fs::remove_file(target);
         fs::rename(&old, target)?;
@@ -253,6 +284,37 @@ pub(super) fn install_blocking(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn locked_file_errors_are_retried_then_surface() {
+        use std::cell::Cell;
+        let calls = Cell::new(0);
+        let r: std::io::Result<()> = super::retry_locked(5, std::time::Duration::ZERO, || {
+            calls.set(calls.get() + 1);
+            Err(std::io::Error::from_raw_os_error(32))
+        });
+        assert!(r.is_err());
+        assert_eq!(calls.get(), 5);
+
+        let calls = Cell::new(0);
+        let r = super::retry_locked(5, std::time::Duration::ZERO, || {
+            calls.set(calls.get() + 1);
+            if calls.get() < 3 {
+                Err(std::io::Error::from_raw_os_error(32))
+            } else {
+                Ok(7)
+            }
+        });
+        assert_eq!(r.unwrap(), 7);
+
+        let calls = Cell::new(0);
+        let r: std::io::Result<()> = super::retry_locked(5, std::time::Duration::ZERO, || {
+            calls.set(calls.get() + 1);
+            Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+        });
+        assert!(r.is_err());
+        assert_eq!(calls.get(), 1);
+    }
+
     use super::super::RELEASES_URL;
     use super::super::test_support::{fake_bundle, temp_dir};
     use super::*;

@@ -202,18 +202,29 @@ impl SessionView {
         self.request_review_mode(target, scope, cx);
     }
 
+    /// A turn is running or waiting on the user right now.
+    fn dashboard_turn_live(&self) -> bool {
+        self.is_running() || self.needs_you()
+    }
+
+    /// Current work only: a live turn, an open todo or a working helper.
+    /// Finished work (all todos done, helpers idle) is "sin uso".
     pub(crate) fn dashboard_session_in_use(&self) -> bool {
-        self.is_running()
-            || self.needs_you()
-            || self.desktop.sections().feed_activity().is_some()
-            || self.desktop.sections().todo().is_some()
-            || self.desktop.sections().changes().is_some()
-            || self.desktop.sections().context().is_some()
+        self.dashboard_turn_live()
+            || self
+                .desktop
+                .sections()
+                .todo()
+                .into_iter()
+                .flatten()
+                .any(|task| is_open_todo(&task.status))
+            || self.helpers().iter().any(|h| h.is_active())
     }
 
     /// Every card from the session's live reads.
     fn dashboard_cards(&self) -> Vec<DashCard> {
         let in_use = self.dashboard_session_in_use();
+        let turn_live = self.dashboard_turn_live();
         let cwd = self.cwd().display().to_string();
         let project = self
             .cwd()
@@ -254,7 +265,7 @@ impl SessionView {
 
         // HEADS-UP card: what needs attention right now.
         let mut heads_up: Vec<(String, String)> = Vec::new();
-        if in_use {
+        if turn_live {
             if let Some(a) = activity {
                 if a.blocked_label.is_some() {
                     heads_up.push(("blocked".into(), a.blocked_label.clone().unwrap_or_default()));
@@ -264,11 +275,11 @@ impl SessionView {
             }
         }
         if heads_up.is_empty() {
-            heads_up.push(("—".into(), if in_use { "sin avisos".into() } else { "sin uso".into() }));
+            heads_up.push(("—".into(), if turn_live { "sin avisos".into() } else { "sin uso".into() }));
         }
 
         // ODD card: the current phase from the session feed.
-        let odd = if in_use {
+        let odd = if turn_live {
             vec![
                 (
                     "phase".into(),
@@ -311,9 +322,12 @@ impl SessionView {
         // AGENTS card: tally plus one row per working helper, so active
         // subagents are visible here, not only in the Agents panel.
         let tally = self.agents_tally();
-        let mut agents = vec![("helpers".into(), tally.summary())];
         let helpers = self.helpers();
         let active_helpers: Vec<_> = helpers.iter().filter(|h| h.is_active()).collect();
+        let mut agents: Vec<(String, String)> = Vec::new();
+        if tally.active > 0 || turn_live {
+            agents.push(("helpers".into(), tally.summary()));
+        }
         for helper in active_helpers.iter().take(6) {
             let name = helper
                 .label()
@@ -333,15 +347,19 @@ impl SessionView {
                 format!("+{} más en curso", active_helpers.len() - 6),
             ));
         }
-        if let Some(a) = activity
+        if turn_live
+            && let Some(a) = activity
             && a.agents > 0
             && tally.active == 0
         {
             agents.push(("feed".into(), format!("{} en curso", a.agents)));
         }
+        if agents.is_empty() {
+            agents.push(("—".into(), "sin uso".into()));
+        }
 
         // TODO card: progress bar + live task list.
-        let todo_items: Vec<(String, String)> = if in_use {
+        let all_todo: Vec<(String, String)> = if in_use {
             sections
                 .todo()
                 .into_iter()
@@ -351,9 +369,14 @@ impl SessionView {
         } else {
             Vec::new()
         };
-        let done_count = todo_items.iter().filter(|(s, _)| s == "done").count();
-        let total_count = todo_items.len();
-        let todo_card = if total_count > 0 {
+        let done_count = all_todo.iter().filter(|(s, _)| s == "done").count();
+        let total_count = all_todo.len();
+        // Only open items are listed; finished ones just count in the bar.
+        let todo_items: Vec<(String, String)> = all_todo
+            .into_iter()
+            .filter(|(s, _)| is_open_todo(s))
+            .collect();
+        let todo_card = if !todo_items.is_empty() {
             let pct = (done_count as f64 / total_count as f64) * 100.0;
             let label = format!("{}% · {}/{}", pct.round() as i64, done_count, total_count);
             let label_clone = label.clone();
@@ -374,7 +397,7 @@ impl SessionView {
         };
 
         // Files·Changes card: the session's changed files.
-        let changes = if in_use {
+        let changes = if turn_live {
             match sections.changes() {
                 Some(changes) => {
                     let summary = &changes.summary;
@@ -440,6 +463,11 @@ impl SessionView {
 }
 
 /// Accent color per card, matching Gentleman-Terminal's rail.
+/// Todo states that are not finished yet.
+fn is_open_todo(status: &str) -> bool {
+    !matches!(status, "done" | "dropped" | "cancelled" | "completed")
+}
+
 fn card_accent(title: &str) -> Hsla {
     match title {
         "SESSION" => rgb(0xD946EF).into(), // rosa/magenta
@@ -490,4 +518,19 @@ fn changed_row(file: &SessionChangedFile) -> (String, String) {
         file.path.clone(),
         delta.trim().to_string(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_open_todo;
+
+    #[test]
+    fn finished_todos_are_not_open() {
+        for s in ["done", "dropped", "cancelled", "completed"] {
+            assert!(!is_open_todo(s), "{s}");
+        }
+        for s in ["pending", "in_progress", "blocked"] {
+            assert!(is_open_todo(s), "{s}");
+        }
+    }
 }

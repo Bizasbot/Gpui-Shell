@@ -20,8 +20,6 @@ use crate::features::app_update;
 use crate::features::session::SessionView;
 use crate::shared::ui;
 
-/// The panel's close button was pressed.
-pub struct Close;
 /// Open or close the card picker.
 pub struct ConfigToggle;
 /// Toggle visibility of the card titled `0`.
@@ -73,7 +71,6 @@ impl Default for DashboardDock {
     }
 }
 
-impl EventEmitter<Close> for DashboardDock {}
 impl EventEmitter<ConfigToggle> for DashboardDock {}
 impl EventEmitter<CardToggle> for DashboardDock {}
 impl EventEmitter<ToggleRdd> for DashboardDock {}
@@ -125,10 +122,6 @@ impl DashboardDock {
         cx.notify();
     }
 
-    pub fn odd_enabled(&self) -> bool {
-        self.odd_enabled
-    }
-
     /// Fold or unfold one card's rows.
     pub fn toggle_card_expand(&mut self, title: &str, cx: &mut Context<Self>) {
         if self.collapsed.contains(title) {
@@ -178,7 +171,7 @@ impl Render for DashboardDock {
                 .into_any_element(),
         };
         let config = if self.config_open {
-            Some(self.render_config())
+            Some(self.render_config(cx))
         } else {
             None
         };
@@ -220,14 +213,6 @@ impl Render for DashboardDock {
                             .icon(Icon::new(IconName::Settings))
                             .tooltip("Configure cards")
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(ConfigToggle))),
-                    )
-                    .child(
-                        Button::new("dashboard-dock-close")
-                            .ghost()
-                            .xsmall()
-                            .icon(Icon::new(IconName::X))
-                            .tooltip("Hide panel")
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(Close))),
                     ),
             )
             .child(
@@ -416,7 +401,7 @@ impl DashboardDock {
 
     /// Card picker rendered at the bottom of the panel: one checkbox per
     /// card, reflecting `visible` (S4).
-    fn render_config(&self) -> AnyElement {
+    fn render_config(&self, cx: &mut Context<Self>) -> AnyElement {
         let mut root = v_flex()
             .px_2()
             .py_1p5()
@@ -434,6 +419,7 @@ impl DashboardDock {
         for title in ALL_CARDS {
             let checked = self.visible.contains(title);
             let label = title.to_string();
+            let key = title.to_string();
             root = root.child(
                 h_flex()
                     .gap_2()
@@ -441,7 +427,10 @@ impl DashboardDock {
                     .child(
                         Checkbox::new(gpui_kit::SharedString::from(format!("dash-cfg-{}", title)))
                             .small()
-                            .checked(checked),
+                            .checked(checked)
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                cx.emit(CardToggle(key.clone()))
+                            })),
                     )
                     .child(
                         div()
