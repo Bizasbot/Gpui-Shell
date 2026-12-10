@@ -6,8 +6,10 @@
 //! Configurable: the gear button opens a card picker; each choice takes
 //! effect live. Events are handled by the workspace (`ensure_sidebar_dashboard`).
 
+pub mod panels;
 pub mod rail_card;
 pub mod rail_source;
+pub mod widgets;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
