@@ -144,3 +144,12 @@ fn an_idle_monitor_keeps_the_last_real_text() {
     assert_eq!(act.busiest, None);
     assert_eq!(act.screen.tool, "tool3");
 }
+
+#[test]
+fn a_plain_terminal_running_a_command_makes_the_scene_work() {
+    let act = aggregate(&[SessionPulse::shell(7)]);
+    assert_eq!(act.running, 1);
+    assert_eq!(act.context, Some(Context::Shell));
+    assert!(act.busy());
+    assert_eq!(act.busiest, Some(7));
+}

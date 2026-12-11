@@ -96,6 +96,8 @@ pub struct DashboardDock {
     scroll: ScrollHandle,
     /// Every open window's agent: the banner reacts to all of them.
     open_sessions: Vec<Entity<SessionView>>,
+    /// Plain terminals with a command running, for the banner.
+    running_shells: usize,
     /// Which build this is, for the version badge.
     build: gentle_core::build_info::BuildInfo,
 }
@@ -119,6 +121,7 @@ impl Default for DashboardDock {
             hero: None,
             scroll: ScrollHandle::new(),
             open_sessions: Vec::new(),
+            running_shells: 0,
             build: gentle_core::build_info::BuildInfo::current(),
         }
     }
@@ -156,7 +159,13 @@ impl DashboardDock {
 
     /// Every open window's agent, for the banner. Repaints only when who is
     /// open changes (the banner reads their activity itself).
-    pub fn watch_all(&mut self, sessions: Vec<Entity<SessionView>>, cx: &mut Context<Self>) {
+    pub fn watch_all(
+        &mut self,
+        sessions: Vec<Entity<SessionView>>,
+        shells: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let shells_changed = std::mem::replace(&mut self.running_shells, shells) != shells;
         let ids = |list: &[Entity<SessionView>]| -> Vec<EntityId> {
             let mut ids: Vec<_> = list.iter().map(Entity::entity_id).collect();
             ids.sort();
@@ -164,6 +173,8 @@ impl DashboardDock {
         };
         if ids(&sessions) != ids(&self.open_sessions) {
             self.open_sessions = sessions;
+            cx.notify();
+        } else if shells_changed {
             cx.notify();
         }
     }
@@ -412,7 +423,11 @@ impl Render for DashboardDock {
             .get_or_insert_with(|| cx.new(|_| hero::HeroView::new()))
             .clone();
         let open = &self.open_sessions;
-        hero.update(cx, |hero, cx| hero.watch(open, cx));
+        let shells = self.running_shells;
+        hero.update(cx, |hero, cx| {
+            hero.set_shells(shells);
+            hero.watch(open, cx);
+        });
         // The content keeps its natural height (`flex_none`) inside a
         // scrolling box, so a tall panel scrolls instead of being squeezed.
         let content = v_flex()

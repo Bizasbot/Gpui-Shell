@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Instant;
 
-use gentle_core::hero_activity::HeroActivity;
+use gentle_core::hero_activity::{HeroActivity, SessionPulse};
 use gentle_core::hero_activity::motion::{
     Clock, Scene, Target, Touch, effects, hit, pose, tooltip,
 };
@@ -24,6 +24,8 @@ const POKE_S: f32 = gentle_core::hero_activity::motion::touch::POKE_S;
 
 pub struct HeroView {
     pub(super) watch: Watch,
+    /// Plain terminals with a command running.
+    shells: usize,
     tracker: HeroTracker,
     clock: Clock,
     started: Instant,
@@ -42,6 +44,7 @@ impl HeroView {
     pub fn new() -> Self {
         Self {
             watch: Watch::default(),
+            shells: 0,
             tracker: HeroTracker::default(),
             clock: Clock::default(),
             started: Instant::now(),
@@ -60,6 +63,11 @@ impl HeroView {
         if self.watch.set(sessions, cx) {
             cx.notify();
         }
+    }
+
+    /// How many plain terminals run a command right now.
+    pub fn set_shells(&mut self, shells: usize) {
+        self.shells = shells;
     }
 
     fn touch(&self) -> Touch {
@@ -115,7 +123,9 @@ impl Render for HeroView {
             .map_or(0., |last| now.duration_since(last).as_secs_f32());
         let now_ms = now.duration_since(self.started).as_millis() as u64;
 
-        let pulses = self.watch.pulses(cx);
+        let mut pulses = self.watch.pulses(cx);
+        // Terminal ids count down from the top so they never meet a session's.
+        pulses.extend((0..self.shells as u64).map(|i| SessionPulse::shell(u64::MAX - i)));
         let act = self.tracker.observe(now_ms, &pulses);
         let fx = effects(&act);
         self.clock.advance(dt, &fx);

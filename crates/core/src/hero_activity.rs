@@ -148,6 +148,30 @@ impl SessionPulse {
         }
     }
 
+    /// A plain terminal with a command running at its prompt: no agent and
+    /// no transcript, only the fact that the shell is at work.
+    pub fn shell(id: u64) -> Self {
+        let mut contexts = ContextSet::default();
+        contexts.insert(Context::Shell);
+        Self {
+            id,
+            running: true,
+            needs_you: false,
+            contexts,
+            running_tools: 1,
+            settled_tools: 0,
+            last_settled: None,
+            screen: Screen {
+                tool: "shell".into(),
+                subject: "terminal".into(),
+                context: Some(Context::Shell),
+                lines: Vec::new(),
+                live: true,
+                failed: false,
+            },
+        }
+    }
+
     /// How much is going on in this session, to pick the busiest one.
     fn weight(&self) -> usize {
         usize::from(self.running) * 4 + self.running_tools + usize::from(self.needs_you)

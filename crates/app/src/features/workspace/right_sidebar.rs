@@ -160,9 +160,24 @@ impl Workspace {
         let dock = dock.clone();
         let session = shown.then(|| self.tab_session(cx, |_| true)).flatten();
         let open = if shown { self.sessions() } else { Vec::new() };
+        // Plain terminals count too: a command running at a prompt is work.
+        let shells = if shown {
+            self.panes
+                .values()
+                .filter(|p| {
+                    p.item
+                        .view
+                        .clone()
+                        .downcast::<crate::features::terminal::TerminalView>()
+                        .is_ok_and(|t| t.read(cx).running_command())
+                })
+                .count()
+        } else {
+            0
+        };
         dock.update(cx, |dock, cx| {
             dock.follow(session, cx);
-            dock.watch_all(open, cx);
+            dock.watch_all(open, shells, cx);
         });
     }
 
