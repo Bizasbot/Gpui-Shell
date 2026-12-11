@@ -238,7 +238,7 @@ impl SessionView {
             rail_card::rich_row(
                 "dash-row-context",
                 "contexto",
-                context_pieces(context_pct, context_tokens, session_accent),
+                context_pieces(context_pct, context_tokens),
             ),
         ];
         if let Some(profile) = self.session_profile() {
@@ -433,8 +433,11 @@ fn compact(n: f64) -> String {
     fmt_tokens(n).replace(' ', "")
 }
 
+/// Segments of the context bar (the reference draws 18).
+const CONTEXT_CELLS: usize = 18;
+
 /// Bar, percent and `used/window` of the context row.
-fn context_pieces(pct: Option<f64>, tokens: Option<u64>, accent: Hsla) -> Vec<AnyElement> {
+fn context_pieces(pct: Option<f64>, tokens: Option<u64>) -> Vec<AnyElement> {
     let Some(pct) = pct else {
         return vec![rail_card::dim(match tokens {
             Some(t) => format!("— · {}", compact(t as f64)),
@@ -442,21 +445,24 @@ fn context_pieces(pct: Option<f64>, tokens: Option<u64>, accent: Hsla) -> Vec<An
         })];
     };
     let mut pieces = vec![
-        rail_card::bar(pct, accent),
-        rail_card::text(format!("{}%", pct.round() as i64)),
+        rail_card::segment_bar(pct, CONTEXT_CELLS),
+        rail_card::colored(
+            format!("{}%", pct.round() as i64),
+            rail_card::level_color(pct),
+        ),
     ];
     if let Some(used) = tokens {
         // The window is what the percent implies; never shown when it
         // cannot be derived.
         if pct > 0. {
             let window = used as f64 * 100. / pct;
-            pieces.push(rail_card::dim(format!(
-                "{}/{}",
+            pieces.push(rail_card::bright(format!(
+                "· {}/{}",
                 compact(used as f64),
                 compact(window)
             )));
         } else {
-            pieces.push(rail_card::dim(compact(used as f64)));
+            pieces.push(rail_card::bright(format!("· {}", compact(used as f64))));
         }
     }
     pieces
@@ -494,8 +500,9 @@ fn rail_rows(rail: Option<&RailData>, project: &str, rail_ui: &mut RailUi) -> Ve
     {
         Some(named) => {
             let mut pieces = vec![
-                rail_card::text(named.name.clone()),
-                rail_card::dim(format!("{} tok", fmt_tokens(named.agg.tok))),
+                rail_card::dot(ui::success()),
+                rail_card::strong(named.name.clone()),
+                rail_card::dim(format!("· {}", fmt_tokens(named.agg.tok))),
             ];
             if let Some(cost) = named.agg.cost_text() {
                 pieces.push(rail_card::pill(cost, gold));
@@ -509,10 +516,10 @@ fn rail_rows(rail: Option<&RailData>, project: &str, rail_ui: &mut RailUi) -> Ve
     let pieces = match rail.map(|r| r.memory.as_ref()) {
         Some(Some(_)) => vec![
             rail_card::dot(ui::success()),
-            rail_card::text("engram"),
-            rail_card::dim("conectado"),
+            rail_card::strong("engram"),
+            rail_card::colored("conectado", ui::success()),
             rail_card::dim(format!(
-                "{} guardadas aquí",
+                "· {} guardadas",
                 rail.map_or(0, |r| r.memory_saves)
             )),
         ],

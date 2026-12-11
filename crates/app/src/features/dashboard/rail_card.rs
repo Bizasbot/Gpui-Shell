@@ -13,6 +13,8 @@ use gpui_kit::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use gentle_core::rail_data::meter::{level_rgb, meter_cells};
+
 use crate::shared::ui;
 
 /// Folds or unfolds the card with the given title.
@@ -333,6 +335,69 @@ pub fn dot(color: Hsla) -> AnyElement {
         .size(px(6.))
         .rounded_full()
         .bg(color)
+        .into_any_element()
+}
+
+/// The ramp color (`rgb`) as a [`Hsla`].
+fn ramp(rgb_bytes: [u8; 3]) -> Hsla {
+    let [r, g, b] = rgb_bytes;
+    Hsla::from(rgb(u32::from_be_bytes([0, r, g, b])))
+}
+
+/// Color of a reading in percent: green when low, red when nearly full.
+pub fn level_color(percent: f64) -> Hsla {
+    ramp(level_rgb(percent))
+}
+
+/// The reference's context bar: `cells` small segments that stretch to the
+/// available width. Lit ones keep the green → red color of their position,
+/// the others are just an outline.
+pub fn segment_bar(percent: f64, cells: usize) -> AnyElement {
+    h_flex()
+        .flex_1()
+        .min_w(px(40.))
+        .gap(px(1.5))
+        .children(meter_cells(percent, cells, true).into_iter().map(|c| {
+            let color = ramp(c.rgb);
+            div()
+                .flex_1()
+                .h(px(6.))
+                .rounded(px(1.5))
+                .border_1()
+                .border_color(if c.on { color } else { ui::border() })
+                .when(c.on, |cell| cell.bg(color))
+        }))
+        .into_any_element()
+}
+
+/// Bold, bright piece of a rich row (a name); it yields space before
+/// anything else.
+pub fn strong(text: impl Into<SharedString>) -> AnyElement {
+    div()
+        .min_w_0()
+        .truncate()
+        .font_weight(FontWeight::BOLD)
+        .text_color(ui::fg())
+        .child(text.into())
+        .into_any_element()
+}
+
+/// Bold piece in a given color (the context percent).
+pub fn colored(text: impl Into<SharedString>, color: Hsla) -> AnyElement {
+    div()
+        .flex_shrink_0()
+        .font_weight(FontWeight::BOLD)
+        .text_color(color)
+        .child(text.into())
+        .into_any_element()
+}
+
+/// Bright piece that never shrinks (the `used/window` tokens).
+pub fn bright(text: impl Into<SharedString>) -> AnyElement {
+    div()
+        .flex_shrink_0()
+        .text_color(ui::fg())
+        .child(text.into())
         .into_any_element()
 }
 
