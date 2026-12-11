@@ -21,21 +21,36 @@ const KEY_AT: [(f32, f32); 7] = [
     (342.2, 291.6),
 ];
 
+/// The scene is drawn at roughly half the reference's size, where the
+/// reference's breathing and sway shrink below a pixel or two and read as
+/// still. These factors bring them back to a visible amount.
+const TORSO_GAIN: f32 = 2.5;
+const HEAD_GAIN: f32 = 2.;
+
+/// `xf` with its offsets and scale deviations multiplied by `gain`.
+fn livelier(xf: Xf, gain: f32) -> Xf {
+    Xf {
+        dx: xf.dx * gain,
+        dy: xf.dy * gain,
+        sx: 1. + (xf.sx - 1.) * gain,
+        sy: 1. + (xf.sy - 1.) * gain,
+        a: xf.a,
+    }
+}
+
 /// The torso, breathing about his waist.
 pub fn body(ctx: &Ctx, out: &mut Vec<AnyElement>) {
-    push(
-        out,
-        STAGE.sprite(&s::TORSO, ctx.pose.alan.torso, Some((300., 300.))),
-    );
+    let torso = livelier(ctx.pose.alan.torso, TORSO_GAIN);
+    push(out, STAGE.sprite(&s::TORSO, torso, Some((300., 300.))));
 }
 
 /// The head and everything on it, then the sweat.
 pub fn head(ctx: &Ctx, out: &mut Vec<AnyElement>) {
     let a = &ctx.pose.alan;
-    let h = a.head;
+    let h = livelier(a.head, HEAD_GAIN);
     let at = |xf: Xf| Xf {
         a: xf.a,
-        ..h.moved(xf.dx, xf.dy)
+        ..h.moved(xf.dx * HEAD_GAIN, xf.dy * HEAD_GAIN)
     };
     push(out, STAGE.moved(&s::HEAD_BASE, h));
     push(out, STAGE.moved(&s::EYES_UNDER, h));

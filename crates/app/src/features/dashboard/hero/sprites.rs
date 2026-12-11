@@ -43,8 +43,6 @@ pub static HAND_R: Sprite = Sprite { bytes: include_bytes!("../../../../assets/h
 pub static HANDBLUR: Sprite = Sprite { bytes: include_bytes!("../../../../assets/hero/sprites/handblur.png"), x: 197.5, y: 249.0, w: 50.0, h: 12.0 };
 pub static BG_ROOM: Sprite = Sprite { bytes: include_bytes!("../../../../assets/hero/sprites/bg_room.png"), x: 0.0, y: 0.0, w: 600.0, h: 300.0 };
 pub static BG_1: Sprite = Sprite { bytes: include_bytes!("../../../../assets/hero/sprites/bg_1.png"), x: 0.0, y: 0.0, w: 600.0, h: 300.0 };
-pub static BG_2: Sprite = Sprite { bytes: include_bytes!("../../../../assets/hero/sprites/bg_2.png"), x: 0.0, y: 0.0, w: 600.0, h: 300.0 };
-pub static BG_3: Sprite = Sprite { bytes: include_bytes!("../../../../assets/hero/sprites/bg_3.png"), x: 0.0, y: 0.0, w: 600.0, h: 300.0 };
 
 /// The `mus_r` sprites, in manifest order (rotation steps from rest outward).
 pub static MUS_R: [Sprite; 4] = [
