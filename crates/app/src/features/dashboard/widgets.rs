@@ -19,7 +19,6 @@ use crate::shared::ui;
 pub fn section_header(text: impl Into<SharedString>) -> Div {
     div()
         .text_size(rems(10. / 16.))
-        .font_weight(FontWeight::BOLD)
         .text_color(ui::faint())
         .child(text.into().to_uppercase())
 }
@@ -42,21 +41,21 @@ pub fn period_chips(
             let on_pick = on_pick.clone();
             div()
                 .id((id, key as usize))
-                .px_1p5()
+                .px(px(9.))
                 .py(px(1.))
-                .rounded_md()
-                .text_size(rems(10.5 / 16.))
+                .rounded_full()
+                .text_size(rems(11. / 16.))
                 .border_1()
                 .cursor_pointer()
                 .tab_stop(true)
                 .when(on, |d| {
                     d.text_color(accent)
-                        .bg(accent.opacity(0.14))
-                        .border_color(accent.opacity(0.5))
+                        .bg(accent.opacity(0.12))
+                        .border_color(accent.opacity(0.6))
                 })
                 .when(!on, |d| {
                     d.text_color(ui::muted())
-                        .border_color(ui::border())
+                        .border_color(ui::fg().opacity(0.2))
                         .hover(|d| d.text_color(ui::fg()).bg(ui::surface_hover()))
                 })
                 .focus_visible(|d| d.border_color(ui::fg()))
@@ -68,18 +67,20 @@ pub fn period_chips(
 /// A block meter `▰▰▰▱▱` whose lit cells keep the green → red color of their
 /// position and whose dim ones stay faint.
 pub fn meter(percent: f64, cells: usize, min_one: bool) -> Div {
-    h_flex().flex_shrink_0().font_family(ui::mono()).children(
-        meter_cells(percent, cells, min_one).into_iter().map(|c| {
+    h_flex()
+        .flex_shrink_0()
+        .font_family(ui::mono())
+        .text_size(rems(11. / 16.))
+        .children(meter_cells(percent, cells, min_one).into_iter().map(|c| {
             let [r, g, b] = c.rgb;
             div()
                 .text_color(if c.on {
                     Hsla::from(rgb(u32::from_be_bytes([0, r, g, b])))
                 } else {
-                    ui::faint().opacity(0.5)
+                    ui::muted()
                 })
                 .child(if c.on { "▰" } else { "▱" })
-        }),
-    )
+        }))
 }
 
 /// Track and knob of the rail's small on/off switch.
@@ -156,8 +157,8 @@ pub fn stat_card(
         .py_1()
         .rounded_md()
         .border_1()
-        .border_color(ui::border())
-        .bg(ui::well())
+        .border_color(ui::fg().opacity(0.12))
+        .bg(ui::fg().opacity(0.05))
         .font_family(ui::mono())
         .child(section_header(label.to_string()))
         .child(

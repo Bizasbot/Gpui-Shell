@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gentle_core::rail_data::fmt_tokens;
-use gentle_core::rail_data::meter::{bar_pct, meter_cells, spark_bars};
+use gentle_core::rail_data::meter::{bar_pct, spark_bars};
 use gentle_core::rail_data::period::PeriodKey;
 use gentle_core::rail_data::usage;
 use gentle_core::rail_data::usage::report::{
@@ -37,7 +37,9 @@ const TTL: Duration = Duration::from_secs(60);
 const SHOWN_PROJECTS: usize = 5;
 
 /// The row columns, so the meters line up down the panel.
-const METER_CELLS: usize = 7;
+const METER_CELLS: usize = 8;
+/// The project rows use a longer meter, as the rail does.
+const PROJECT_CELLS: usize = 10;
 const TOKENS_W: Pixels = px(46.);
 const COST_W: Pixels = px(52.);
 
@@ -51,13 +53,9 @@ fn provider_color(name: &str) -> Hsla {
     }
 }
 
-/// The token types of "TOKENS POR TIPO" and their colors.
-const TOKEN_TYPES: [(&str, u32); 4] = [
-    ("entrada", 0xA9C7EE),
-    ("salida", 0xFF4F9A),
-    ("caché leída", 0xC49BFF),
-    ("caché escrita", 0xE0C27A),
-];
+/// The token types of "TOKENS POR TIPO". Their meters take the green → red
+/// ramp, as the rail's do with its default meters on.
+const TOKEN_TYPES: [&str; 4] = ["entrada", "salida", "caché leída", "caché escrita"];
 
 /// What this panel remembers between frames.
 #[derive(Default)]
@@ -174,21 +172,6 @@ pub fn section(title: &str, note: Option<AnyElement>) -> Div {
         .mt_1()
         .child(widgets::section_header(title.to_string()))
         .when_some(note, |d, note| d.child(note))
-}
-
-/// A block meter whose lit cells all keep `color`.
-pub fn tinted_meter(percent: f64, cells: usize, color: Hsla) -> Div {
-    h_flex().flex_shrink_0().font_family(ui::mono()).children(
-        meter_cells(percent, cells, true).into_iter().map(|c| {
-            div()
-                .text_color(if c.on {
-                    color
-                } else {
-                    ui::faint().opacity(0.5)
-                })
-                .child(if c.on { "▰" } else { "▱" })
-        }),
-    )
 }
 
 /// The dock's weak handle, for chip and row callbacks.
@@ -384,7 +367,7 @@ pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>
     let io_max = values.iter().copied().fold(1.0_f64, f64::max);
     let by_type = v_flex()
         .gap(px(2.))
-        .children(TOKEN_TYPES.iter().zip(values).map(|((label, color), v)| {
+        .children(TOKEN_TYPES.iter().zip(values).map(|(label, v)| {
             h_flex()
                 .w_full()
                 .min_w_0()
@@ -401,10 +384,10 @@ pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>
                         .text_color(ui::muted())
                         .child(*label),
                 )
-                .child(tinted_meter(
+                .child(widgets::meter(
                     f64::from(bar_pct(v, io_max)),
                     METER_CELLS,
-                    rgb(*color).into(),
+                    true,
                 ))
                 .child(
                     div()
@@ -425,7 +408,17 @@ pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>
 
     let mut body = v_flex()
         .gap_1()
-        .child(dim("todas las sesiones · proyectos · proveedores"))
+        .child(
+            div()
+                .font_weight(FontWeight::BOLD)
+                .text_color(ui::fg())
+                .child("CONSUMO GLOBAL"),
+        )
+        .child(
+            div()
+                .text_color(ui::muted())
+                .child("todas las sesiones · proyectos · proveedores"),
+        )
         .child(widgets::period_chips(
             "usage-period",
             state.period,
@@ -474,7 +467,7 @@ pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>
                         .child(div().flex_1().min_w_0().truncate().child(p.name.clone()))
                         .child(widgets::meter(
                             f64::from(bar_pct(total_cost(&p.agg), max)),
-                            METER_CELLS,
+                            PROJECT_CELLS,
                             true,
                         ))
                         .child(
@@ -533,7 +526,17 @@ pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>
     .flatten()
     .collect::<Vec<_>>()
     .join(" · ");
-    body.child(dim(footer).mt_1()).into_any_element()
+    // The rail's expanded box: a dark well with a 1 px frame, all in mono.
+    body.child(dim(footer).mt_1())
+        .px(px(10.))
+        .py(px(8.))
+        .rounded(px(6.))
+        .border_1()
+        .border_color(ui::fg().opacity(0.16))
+        .bg(rgba(0x08040c99))
+        .font_family(ui::mono())
+        .text_size(rems(11.5 / 16.))
+        .into_any_element()
 }
 
 /// The cost-per-day sparkline: the highest day in the rail's pink, the
