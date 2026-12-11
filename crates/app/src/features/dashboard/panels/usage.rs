@@ -526,17 +526,8 @@ pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>
     .flatten()
     .collect::<Vec<_>>()
     .join(" · ");
-    // The rail's expanded box: a dark well with a 1 px frame, all in mono.
-    body.child(dim(footer).mt_1())
-        .px(px(10.))
-        .py(px(8.))
-        .rounded(px(6.))
-        .border_1()
-        .border_color(ui::fg().opacity(0.16))
-        .bg(rgba(0x08040c99))
-        .font_family(ui::mono())
-        .text_size(rems(11.5 / 16.))
-        .into_any_element()
+    // The dark mono box around it comes from `host`.
+    body.child(dim(footer).mt_1()).into_any_element()
 }
 
 /// The cost-per-day sparkline: the highest day in the rail's pink, the

@@ -38,6 +38,7 @@ pub mod usage;
 use std::collections::HashSet;
 
 use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::DashboardDock;
@@ -187,18 +188,40 @@ impl Panels {
 /// The frame every panel gets: an accent edge on the left, the title as a
 /// small muted header and the body, rising into place when opened.
 pub fn host(row: Row, accent: Hsla, reduce_motion: bool, body: AnyElement) -> AnyElement {
-    let frame = v_flex()
-        .mt_1()
-        .mb_1p5()
-        .ml(px(6.))
-        .pl_2()
-        .pr_1()
-        .py_1()
-        .gap_1p5()
-        .border_l_2()
-        .border_color(Hsla { a: 0.55, ..accent })
-        .child(h_flex().child(super::widgets::section_header(row.title())))
-        .child(body);
+    // The rail gives the wide panels (all but projects) a dark framed box
+    // in mono; projects keeps the accent edge on the left. Global brings
+    // its own title.
+    let wide = !matches!(row, Row::Projects);
+    let frame = if wide {
+        v_flex()
+            .mt(px(3.))
+            .mb(px(6.))
+            .px(px(10.))
+            .py(px(8.))
+            .gap(px(6.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(ui::fg().opacity(0.16))
+            .bg(rgba(0x08040c99))
+            .font_family(ui::mono())
+            .text_size(rems(11.5 / 16.))
+            .when(!matches!(row, Row::Global), |d| {
+                d.child(h_flex().child(super::widgets::section_header(row.title())))
+            })
+    } else {
+        v_flex()
+            .mt_1()
+            .mb_1p5()
+            .ml(px(6.))
+            .pl_2()
+            .pr_1()
+            .py_1()
+            .gap_1p5()
+            .border_l_2()
+            .border_color(Hsla { a: 0.55, ..accent })
+            .child(h_flex().child(super::widgets::section_header(row.title())))
+    }
+    .child(body);
     if reduce_motion {
         frame.into_any_element()
     } else {

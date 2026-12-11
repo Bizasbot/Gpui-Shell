@@ -19,11 +19,11 @@ pub fn caption(on: Option<bool>, busy: bool) -> &'static str {
 
 fn caption_text(on: Option<bool>, busy: bool) -> Div {
     div()
-        .text_size(rems(10.5 / 16.))
+        .text_size(rems(11. / 16.))
         .text_color(if on == Some(true) && !busy {
             ui::success()
         } else {
-            ui::muted()
+            ui::faint()
         })
         .child(caption(on, busy))
 }
