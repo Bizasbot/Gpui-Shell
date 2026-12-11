@@ -133,7 +133,7 @@ fn load() -> Arc<Detail> {
     let rates = std::fs::read_to_string(agent.join("models-store.json"))
         .map(|t| usage::load_rates(&t))
         .unwrap_or_default();
-    let files = rail_source::own_usage_files();
+    let files = rail_source::usage_files();
     let detail = Arc::new(Detail::build(
         files.iter(),
         &rates,

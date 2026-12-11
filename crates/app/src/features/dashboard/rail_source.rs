@@ -94,9 +94,9 @@ pub fn register_session(file: &Path) {
     });
 }
 
-/// The existing logs this terminal opened. Everything the Dashboard counts
-/// comes from these and nothing else: the agent folder also holds the logs
-/// of every other terminal that shares it.
+/// The existing logs this terminal opened. Skill reads and memory saves count
+/// only these (the agent folder also holds the logs
+/// of every other terminal that shares it); consumption reads them all.
 pub fn own_files() -> Vec<OwnFile> {
     let Some(store) = own_store() else {
         return Vec::new();
@@ -139,14 +139,51 @@ fn scan_log(own: &OwnFile) -> Scanned {
     })
 }
 
-/// Consumption of the logs this terminal opened, one entry per log.
-pub fn own_usage_files() -> Vec<FileUsage> {
-    own_files()
+/// Process-wide: the consumption of one log of the agent folder, read again
+/// only when its size or mtime changes.
+static USAGE_LOGS: FileCache<Arc<Vec<Bucket>>> = FileCache::new(16_384);
+
+/// Every session log under `<agent>/sessions/<project folder>/`, whoever
+/// opened it. The consumption rows count all of them (as the reference does):
+/// `global` is every project, `proyectos` the current folder.
+fn agent_logs() -> Vec<OwnFile> {
+    let sessions = pi_rpc::resolve_homes().agent.join("sessions");
+    let mut out = Vec::new();
+    for dir in std::fs::read_dir(&sessions).into_iter().flatten().flatten() {
+        let folder = dir.file_name().to_string_lossy().into_owned();
+        for log in std::fs::read_dir(dir.path()).into_iter().flatten().flatten() {
+            let path = log.path();
+            if path.extension().is_some_and(|e| e == "jsonl") {
+                out.push(OwnFile {
+                    path,
+                    folder: folder.clone(),
+                    since: 0,
+                });
+            }
+        }
+    }
+    out
+}
+
+fn scan_usage(log: &OwnFile) -> Arc<Vec<Bucket>> {
+    let Some(stamp) = Stamp::of(&log.path) else {
+        return Arc::default();
+    };
+    USAGE_LOGS.get_or_insert_with(&log.path, stamp, || {
+        let bytes = std::fs::read(&log.path).unwrap_or_default();
+        let text = String::from_utf8_lossy(&bytes);
+        Arc::new(usage::scan_lines_since(text.lines(), &log.folder, 0))
+    })
+}
+
+/// Consumption of every log of the agent folder, one entry per log.
+pub fn usage_files() -> Vec<FileUsage> {
+    agent_logs()
         .iter()
-        .map(|o| FileUsage {
+        .map(|log| FileUsage {
             size: 0,
             mtime: 0,
-            buckets: scan_log(o).0.clone(),
+            buckets: scan_usage(log).to_vec(),
         })
         .collect()
 }
@@ -267,15 +304,8 @@ pub fn load(folder: &Path) -> RailData {
         .map(|o| (o.path.clone(), scan_log(o)))
         .collect();
 
-    // Zero is a real answer here: a terminal that has done nothing yet.
-    let stamps: Vec<FileUsage> = scanned
-        .iter()
-        .map(|(_, s)| FileUsage {
-            size: 0,
-            mtime: 0,
-            buckets: s.0.clone(),
-        })
-        .collect();
+    // Zero is a real answer here: an agent folder with no logs yet.
+    let stamps = usage_files();
     let usage = Some(usage::build(
         stamps.iter(),
         &rates,
