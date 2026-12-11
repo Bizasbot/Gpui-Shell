@@ -41,8 +41,10 @@ pub static KEYGLOW: Sprite = Sprite { bytes: include_bytes!("../../../../assets/
 pub static HAND_L: Sprite = Sprite { bytes: include_bytes!("../../../../assets/hero/sprites/hand_l.png"), x: 194.0, y: 233.0, w: 59.5, h: 49.5 };
 pub static HAND_R: Sprite = Sprite { bytes: include_bytes!("../../../../assets/hero/sprites/hand_r.png"), x: 345.5, y: 233.0, w: 59.0, h: 50.0 };
 pub static HANDBLUR: Sprite = Sprite { bytes: include_bytes!("../../../../assets/hero/sprites/handblur.png"), x: 197.5, y: 249.0, w: 50.0, h: 12.0 };
-pub static HALO_LIGHT: Sprite = Sprite { bytes: include_bytes!("../../../../assets/hero/sprites/halo_light.png"), x: 0.0, y: 0.0, w: 510.0, h: 300.0 };
-pub static HALO_DARK: Sprite = Sprite { bytes: include_bytes!("../../../../assets/hero/sprites/halo_dark.png"), x: 0.0, y: 0.0, w: 510.0, h: 300.0 };
+pub static BG_ROOM: Sprite = Sprite { bytes: include_bytes!("../../../../assets/hero/sprites/bg_room.png"), x: 0.0, y: 0.0, w: 600.0, h: 300.0 };
+pub static BG_1: Sprite = Sprite { bytes: include_bytes!("../../../../assets/hero/sprites/bg_1.png"), x: 0.0, y: 0.0, w: 600.0, h: 300.0 };
+pub static BG_2: Sprite = Sprite { bytes: include_bytes!("../../../../assets/hero/sprites/bg_2.png"), x: 0.0, y: 0.0, w: 600.0, h: 300.0 };
+pub static BG_3: Sprite = Sprite { bytes: include_bytes!("../../../../assets/hero/sprites/bg_3.png"), x: 0.0, y: 0.0, w: 600.0, h: 300.0 };
 
 /// The `mus_r` sprites, in manifest order (rotation steps from rest outward).
 pub static MUS_R: [Sprite; 4] = [

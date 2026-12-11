@@ -1,65 +1,44 @@
-//! How the banner sits on whatever the terminal shows behind it.
+//! How the banner sits in the panel.
 //!
-//! The scene paints no backdrop of its own: the terminal's background (a
-//! theme, an image, glass) shows through. What the banner derives from the
-//! active theme instead is how to keep Alan and his props readable on it: a
-//! soft halo around them (light on dark backgrounds, dark on light ones), a
-//! faint wash and edge in the theme's accent, and loose sparkles pushed away
-//! from the background's lightness. Pure functions of the theme's panel
-//! lightness, so they are tested without a window.
+//! The scene paints its own dark studio (the reference's room and three
+//! backgrounds), so it reads the same on any terminal theme. What the banner
+//! still takes from the active theme is its accent, for the edge under the
+//! banner and the hearts, and loose sparkles kept off the studio's lightness.
+//! Pure functions of the lightness and accent, so they are tested without a
+//! window.
 
 use gpui_kit::Hsla;
 
 use super::layer::hex;
 
-/// Which silhouette halo goes behind the props.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Halo {
-    /// White glow, for dark backgrounds.
-    Light,
-    /// Black shade, for light backgrounds.
-    Dark,
-}
-
-/// What the theme asks of the banner.
+/// What the banner takes from the theme.
 #[derive(Clone, Copy, Debug)]
 pub struct Tone {
-    /// Lightness (0..1) of the terminal's panel colour.
+    /// Lightness (0..1) of what the props sit on.
     pub back: f32,
-    pub halo: Halo,
-    /// Opacity of the halo, strongest where the background is mid-grey.
-    pub halo_alpha: f32,
-    /// The theme's accent, for the wash, the edge and the hearts.
+    /// The theme's accent, for the edge and the hearts.
     pub accent: Hsla,
 }
+
+/// Lightness of the studio's room, which the props always sit on.
+const STUDIO: f32 = 0.08;
 
 /// The minimum lightness gap a loose sparkle keeps from the background.
 const GAP: f32 = 0.38;
 
 impl Tone {
-    /// The tone for a background of lightness `back` and a theme `accent`.
+    /// The tone for props on a background of lightness `back`, with a theme
+    /// `accent`.
     pub fn derive(back: f32, accent: Hsla) -> Self {
-        let back = back.clamp(0., 1.);
-        // Mid-greys are where light and dark props both blend in: lift the
-        // halo most there and keep it light-handed on clear backgrounds.
-        let blend = 1. - (back - 0.5).abs() * 2.;
         Self {
-            back,
-            halo: if back < 0.5 { Halo::Light } else { Halo::Dark },
-            halo_alpha: 0.30 + 0.30 * blend,
+            back: back.clamp(0., 1.),
             accent,
         }
     }
 
-    /// The tone of the active theme.
+    /// The studio's tone, with the active theme's accent.
     pub fn of_theme() -> Self {
-        Self::derive(crate::shared::ui::panel().l, crate::shared::ui::accent())
-    }
-
-    /// The accent as a faint wash over the stage; the busier the scene, the
-    /// more of it.
-    pub fn wash(&self, energy: f32) -> Hsla {
-        self.accent.opacity(0.04 + 0.07 * energy.clamp(0., 1.))
+        Self::derive(STUDIO, crate::shared::ui::accent())
     }
 
     /// The accent as the edge under the banner.
@@ -84,34 +63,15 @@ impl Tone {
 mod tests {
     use gpui_kit::{Hsla, hsla};
 
-    use super::{Halo, Tone, hex};
+    use super::{Tone, hex};
 
     fn pink() -> Hsla {
         hsla(0.9, 0.8, 0.6, 1.)
     }
 
     #[test]
-    fn dark_backgrounds_get_a_light_halo_and_light_ones_a_dark_shade() {
-        assert_eq!(Tone::derive(0.05, pink()).halo, Halo::Light);
-        assert_eq!(Tone::derive(0.95, pink()).halo, Halo::Dark);
-    }
-
-    #[test]
-    fn the_halo_is_strongest_on_mid_greys_and_never_invisible() {
-        let (dark, mid, light) = (
-            Tone::derive(0., pink()).halo_alpha,
-            Tone::derive(0.5, pink()).halo_alpha,
-            Tone::derive(1., pink()).halo_alpha,
-        );
-        assert!(mid > dark && mid > light);
-        assert!(dark >= 0.3 && light >= 0.3 && mid <= 0.6 + 1e-6);
-    }
-
-    #[test]
-    fn the_wash_and_edge_stay_faint_and_follow_the_accent() {
+    fn the_edge_stays_faint_and_follows_the_accent() {
         let t = Tone::derive(0.1, pink());
-        assert!(t.wash(1.).a <= 0.11 + 1e-6 && t.wash(0.).a >= 0.04 - 1e-6);
-        assert!(t.wash(2.).a <= t.wash(1.).a + 1e-6);
         assert!(t.edge(true).a > t.edge(false).a && t.edge(true).a < 0.4);
         assert_eq!(t.edge(false).h, pink().h);
     }

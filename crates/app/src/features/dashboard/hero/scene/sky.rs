@@ -7,10 +7,13 @@ use gentle_core::hero_activity::motion::flight::{glyphs, orbiters};
 use gentle_core::hero_activity::motion::particles::{Kind, Particle};
 use gpui_kit::*;
 
+use super::super::art::Sprite;
 use super::super::layer::ink;
 use super::super::sprites as s;
-use super::super::tone::Halo;
 use super::{Ctx, STAGE, push};
+
+/// The three backgrounds, in the order `SkyPose::bg` fades them.
+const BACKDROPS: [&Sprite; 3] = [&s::BG_1, &s::BG_2, &s::BG_3];
 
 /// Where each sparkle's own sprite sits is in the sprite; dust is drawn.
 const DUST: [(f32, f32, f32, u32); 16] = [
@@ -33,31 +36,18 @@ const DUST: [(f32, f32, f32, u32); 16] = [
 ];
 const CONFETTI: [u32; 5] = [ink::PINK, ink::TEAL, ink::CREAM, ink::PURPLE, ink::GREEN];
 
-/// What sits behind the props, drawn from the theme: a faint accent wash
-/// rising from the floor (the terminal's own background shows through
-/// everything else) and the halo that keeps the props readable on it. Then
-/// the beam, the sparkles and helpers passing behind Alan.
+/// The studio behind the props: the dark room with its two neon glows and,
+/// over it, the three backgrounds (the tubes and shelf, the stage rings, the
+/// circuit mesh) fading into one another on the 27 s cycle. All of it drifts
+/// together, a slow breathing zoom, like the reference's. Then the beam, the
+/// sparkles and helpers passing behind Alan.
 pub fn back(ctx: &Ctx, out: &mut Vec<AnyElement>) {
     let sky = &ctx.pose.sky;
-    let wash = ctx.tone.wash(ctx.fx.energy);
-    out.push(
-        STAGE
-            .at(0., 0., 600., 300.)
-            .bg(linear_gradient(
-                180.,
-                linear_color_stop(wash.opacity(0.), 0.35),
-                linear_color_stop(wash, 1.),
-            ))
-            .into_any_element(),
-    );
-    let halo = match ctx.tone.halo {
-        Halo::Light => &s::HALO_LIGHT,
-        Halo::Dark => &s::HALO_DARK,
-    };
-    push(
-        out,
-        STAGE.sprite(halo, Xf::ID.dim(ctx.tone.halo_alpha), None),
-    );
+    let drift = sky.drift;
+    push(out, STAGE.moved(&s::BG_ROOM, drift));
+    for (sprite, a) in BACKDROPS.iter().zip(sky.bg) {
+        push(out, STAGE.moved(sprite, Xf { a, ..drift }));
+    }
     push(out, STAGE.moved(&s::BEAM, sky.beam));
     for (sprite, xf) in s::SPARK.iter().zip(sky.sparks) {
         push(out, STAGE.moved(sprite, xf));
