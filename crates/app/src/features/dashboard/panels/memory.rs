@@ -153,22 +153,20 @@ fn project_row(name: &str, observations: u64, max: u64) -> Div {
 }
 
 fn recent_row(r: &MemRecent) -> Div {
-    h_flex()
-        .gap_2()
-        .items_center()
+    // The kind is a small caption over the title, so the title gets the width.
+    v_flex()
+        .gap(px(1.))
+        .py(px(2.))
         .text_size(rems(11. / 16.))
         .child(
             div()
-                .w(rems(5.5))
-                .flex_shrink_0()
                 .truncate()
-                .text_color(ui::muted())
-                .child(r.kind.clone()),
+                .text_size(rems(9.5 / 16.))
+                .text_color(ui::faint())
+                .child(r.kind.to_uppercase()),
         )
         .child(
             div()
-                .flex_1()
-                .min_w_0()
                 .truncate()
                 .text_color(ui::fg())
                 .child(r.title.clone()),

@@ -35,8 +35,8 @@ use crate::shared::ui;
 /// How long one reading is reused.
 const TTL: Duration = Duration::from_secs(60);
 /// Rows visible before the list scrolls.
-const VISIBLE_ROWS: f32 = 9.;
-const ROW_REMS: f32 = 1.45;
+const VISIBLE_ROWS: f32 = 6.;
+const ROW_REMS: f32 = 2.45;
 
 /// What one reading found.
 pub struct Report {
@@ -346,34 +346,31 @@ fn skill_row(v: RowView, on_flip: OnPick<bool>) -> Stateful<Div> {
     } else {
         format!("{}\n{}", row.description, row.path)
     };
-    h_flex()
-        .id(("skill-row", i))
+    let name_line = h_flex()
         .gap_1p5()
         .items_center()
-        .h(rems(ROW_REMS))
-        .px_1()
-        .rounded_sm()
-        .font_family(ui::mono())
-        .text_size(rems(11. / 16.))
-        .when(live, |d| d.bg(ui::success().opacity(0.10)))
-        .when(!on, |d| d.opacity(0.5))
-        .tooltip(move |window, cx| ui::tooltip(tip.clone()).build(window, cx))
         .child(widgets::switch(("skill-switch", i), on, busy, on_flip))
         .child(
             div()
                 .flex_1()
-                .min_w(rems(3.))
+                .min_w_0()
                 .truncate()
+                .when(live, |d| d.font_weight(FontWeight::BOLD))
                 .text_color(if live { ui::success() } else { ui::fg() })
                 .child(row.name.clone()),
         )
         .child(
             div()
-                .w(rems(0.7))
                 .flex_shrink_0()
                 .text_color(ui::warning())
                 .child(if differs { "◆" } else { "" }),
-        )
+        );
+    // The second line holds what would squeeze the name: the usage meter, how
+    // many times it ran and when it last did.
+    let usage_line = h_flex()
+        .pl(rems(1.7))
+        .gap_1p5()
+        .items_center()
         .child(widgets::meter(
             f64::from(usage_percent(row.uses, max)),
             USAGE_CELLS,
@@ -381,20 +378,38 @@ fn skill_row(v: RowView, on_flip: OnPick<bool>) -> Stateful<Div> {
         ))
         .child(
             div()
-                .w(rems(1.6))
-                .flex_shrink_0()
-                .text_right()
-                .text_color(ui::warning())
-                .child(row.uses.to_string()),
+                .text_color(if row.uses > 0 {
+                    ui::warning()
+                } else {
+                    ui::faint()
+                })
+                .child(format!("{}×", row.uses)),
         )
         .child(
             div()
-                .w(rems(4.))
-                .flex_shrink_0()
+                .flex_1()
+                .min_w_0()
+                .truncate()
                 .text_right()
+                .text_size(rems(10. / 16.))
                 .text_color(ui::faint())
                 .child(ago_text(now, row.last_used)),
-        )
+        );
+    v_flex()
+        .id(("skill-row", i))
+        .gap(px(1.))
+        .justify_center()
+        .h(rems(ROW_REMS))
+        .px_1()
+        .rounded_sm()
+        .font_family(ui::mono())
+        .text_size(rems(11. / 16.))
+        .when(live, |d| d.bg(ui::success().opacity(0.10)))
+        .when(!on, |d| d.opacity(0.5))
+        .hover(|d| d.bg(ui::surface_hover()))
+        .tooltip(move |window, cx| ui::tooltip(tip.clone()).build(window, cx))
+        .child(name_line)
+        .child(usage_line)
 }
 
 fn note(text: impl Into<SharedString>) -> Div {

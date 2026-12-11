@@ -199,34 +199,45 @@ pub fn render(state: &mut State, ctx: &PanelCtx, cx: &mut Context<DashboardDock>
                     });
                 })
                 .child(
-                    h_flex()
-                        .gap_1p5()
-                        .items_center()
+                    v_flex()
+                        .gap(px(1.))
                         .px_1()
+                        .py(px(2.))
                         .font_family(ui::mono())
                         .text_size(rems(11. / 16.))
                         .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .when(me, |d| d.font_weight(FontWeight::BOLD).text_color(ui::fg()))
-                                .child(p.name.clone()),
+                            h_flex()
+                                .gap_1p5()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_color(ui::fg())
+                                        .when(me, |d| d.font_weight(FontWeight::BOLD))
+                                        .child(p.name.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .flex_shrink_0()
+                                        .text_color(gold)
+                                        .child(value_text(order, &p.agg)),
+                                ),
                         )
-                        .child(widgets::meter(f64::from(bar_pct(value, max)), 10, true))
                         .child(
-                            div()
-                                .flex_shrink_0()
-                                .text_color(gold)
-                                .child(value_text(order, &p.agg)),
-                        )
-                        .child(
-                            usage::dim(
-                                percent(value, total)
-                                    .map_or("—".to_string(), |p| format!("{p}%")),
-                            )
-                            .w(px(34.))
-                            .text_right(),
+                            h_flex()
+                                .gap_1p5()
+                                .items_center()
+                                .child(widgets::meter(f64::from(bar_pct(value, max)), 16, true))
+                                .child(
+                                    usage::dim(
+                                        percent(value, total)
+                                            .map_or("—".to_string(), |p| format!("{p}%")),
+                                    )
+                                    .flex_1()
+                                    .text_right(),
+                                ),
                         ),
                 )
                 .when(open, |d| d.child(detail_lines(p, all)))
