@@ -3,7 +3,8 @@
 //! small to read, so a line is its words as bars, toned by what each word
 //! is) under a header with the tool and what it works on, in real text.
 
-use gentle_core::hero_activity::ink::{Tone, Word, rows};
+use gentle_core::hero_activity::HeroActivity;
+use gentle_core::hero_activity::ink::{Tone, Word, rows, words};
 use gentle_core::hero_activity::motion::{Mode, Ticks, Xf};
 use gentle_core::hero_activity::{SCREEN_COLS, SCREEN_ROWS};
 use gpui_kit::*;
@@ -98,10 +99,34 @@ fn header(ctx: &Ctx) -> Div {
         .child(title)
 }
 
+/// What the open windows are doing, as rows, for when no tool call has
+/// output to show: the monitor never sits on a bare caret while windows are
+/// open.
+fn facts(act: &HeroActivity) -> Vec<Vec<Word>> {
+    let plural = |n: u32, one: &str, many: &str| {
+        format!("{n} {}", if n == 1 { one } else { many })
+    };
+    [
+        (act.running, "$ {} en curso", "sesión", "sesiones"),
+        (act.needs_you, "> {} esperando", "sesión", "sesiones"),
+        (act.idle, "{} en reposo", "sesión", "sesiones"),
+    ]
+    .into_iter()
+    .filter(|(n, ..)| *n > 0)
+    .map(|(n, line, one, many)| {
+        words(&line.replace("{}", &plural(n, one, many)))
+    })
+    .collect()
+}
+
 /// The words of the output lines, scrolling while code is written.
 fn lines(ctx: &Ctx) -> Vec<Div> {
     let m = &ctx.pose.monitor;
-    let all = rows(&ctx.act.screen);
+    let all = if ctx.act.screen.lines.is_empty() {
+        facts(ctx.act)
+    } else {
+        rows(&ctx.act.screen)
+    };
     let mut out = Vec::new();
     if all.is_empty() {
         out.push(caret(0., 0., ctx));
