@@ -471,7 +471,7 @@ fn placeholder_pieces(loading: bool) -> Vec<AnyElement> {
 /// skills. All of them open a panel under the row (`rail_ui`).
 fn rail_rows(rail: Option<&RailData>, project: &str, rail_ui: &mut RailUi) -> Vec<AnyElement> {
     let loading = rail.is_none();
-    let gold = ui::warning();
+    let gold = crate::features::dashboard::panels::usage::gold();
     let mut rows = Vec::new();
 
     let pieces = match rail.and_then(|r| r.usage.as_ref()) {

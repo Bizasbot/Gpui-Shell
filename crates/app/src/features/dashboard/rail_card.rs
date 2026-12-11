@@ -98,14 +98,24 @@ pub fn frame(
                 .pt(px(CHIP_RISE + 2.))
                 .pb_1p5()
                 .gap_1()
-                .rounded_lg()
+                .rounded(px(6.))
                 .border_1()
-                .border_color(tint(accent, 0.45))
+                .border_color(tint(accent, 0.38))
                 // The edge brightens under the pointer (no fade: GPUI styles
                 // switch at once).
                 .hover(|card| card.border_color(tint(accent, 0.8)))
-                .bg(tint(accent, 0.05))
+                .bg(gpui_kit::rgba(0x06040773))
                 .when(!collapsed, |d| d.children(body)),
+        )
+        .child(
+            // The reference's inset 2px accent edge on the left.
+            div()
+                .absolute()
+                .left(px(0.))
+                .top(px(CHIP_RISE + 4.))
+                .bottom(px(4.))
+                .w(px(2.))
+                .bg(tint(accent, 0.7)),
         )
         .child(
             div()
@@ -149,7 +159,7 @@ fn label_cell(label: String) -> Div {
     div()
         .w(rems(LABEL_WIDTH))
         .flex_shrink_0()
-        .text_color(ui::muted())
+        .text_color(ui::faint())
         .child(label)
 }
 
@@ -302,7 +312,18 @@ pub fn text(text: impl Into<SharedString>) -> AnyElement {
 
 /// Colored pill piece (the gold cost, for one).
 pub fn pill(text: impl Into<SharedString>, color: Hsla) -> AnyElement {
-    ui::chip(text, color).flex_shrink_0().into_any_element()
+    // The reference's `.cost`: bold, round, gold fill and a lit edge.
+    div()
+        .flex_shrink_0()
+        .px(px(7.))
+        .rounded(px(9.))
+        .font_weight(FontWeight::BOLD)
+        .text_color(color)
+        .bg(tint(color, 0.14))
+        .border_1()
+        .border_color(tint(color, 0.45))
+        .child(text.into())
+        .into_any_element()
 }
 
 /// A small status dot.
@@ -337,13 +358,13 @@ pub fn bar(percent: f64, accent: Hsla) -> AnyElement {
 /// Accent color per card, matching Gentleman-Terminal's rail.
 pub fn accent(title: &str) -> Hsla {
     match title {
-        "SESSION" => rgb(0xD946EF).into(),       // rosa/magenta
-        "HEADS-UP" => rgb(0xF59E0B).into(),      // ámbar
-        "ODD" => rgb(0x7C3AED).into(),           // púrpura
-        "RDD" => rgb(0x2563EB).into(),           // azul
-        "AGENTS" => rgb(0x10B981).into(),        // verde
-        "TODO" => rgb(0xFB923C).into(),          // naranja
-        "FILES·CHANGES" => rgb(0x0D9488).into(), // teal
+        "SESSION" => rgb(0xFF4F9A).into(),       // rosa
+        "HEADS-UP" => rgb(0xE0C27A).into(),      // ámbar
+        "ODD" => rgb(0xC49BFF).into(),           // púrpura
+        "RDD" => rgb(0xA9C7EE).into(),           // azul
+        "AGENTS" => rgb(0xA6E3A1).into(),        // verde
+        "TODO" => rgb(0xF2A981).into(),          // naranja
+        "FILES·CHANGES" => rgb(0x7FD6D0).into(), // teal
         _ => ui::accent(),
     }
 }
