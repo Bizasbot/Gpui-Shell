@@ -33,7 +33,7 @@ impl Project {
 
     fn repo(self) -> &'static str {
         match self {
-            Self::Desktop => "Gentleman-Programming/gentle-shell-gpui",
+            Self::Desktop => "Bizasbot/Gpui-Shell",
             Self::Shell => "Gentleman-Programming/gentle-shell",
             Self::Pi => "earendil-works/pi",
             Self::Engram => "Gentleman-Programming/engram",

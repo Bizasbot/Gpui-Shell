@@ -31,7 +31,7 @@ use release::{Outcome, platform_asset};
 
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 pub const RELEASES_URL: &str =
-    "https://github.com/Gentleman-Programming/gentle-shell-gpui/releases";
+    "https://github.com/Bizasbot/Gpui-Shell/releases";
 const SUMS: &str = "SHA256SUMS";
 /// The executable inside every archive (`.exe` on Windows).
 const BINARY: &str = "gentle-shell-gpui";

@@ -256,7 +256,7 @@ h_flex()
 
 This is a composition pattern, not a new component API. Apply `min_w_0()` at each flexible ancestor that would otherwise keep its intrinsic minimum. Use `flex_none()` for genuinely fixed items, not every chip or label. A vertical equivalent uses `flex_1().min_h_0()` on the scrollable body. Clip only the intended flexible content; never hide an entire header's overflow as a substitute for layout. If even the essential actions cannot fit, use another row or enforce a usable minimum at the container; keep a reachable way to close or leave. Keyboard shortcuts supplement visible controls, not replace them.
 
-The file viewer is a concrete case: Save, Open externally and Close take precedence over change counts, language chips, the path prefix and the mode selector ([#323](https://github.com/Gentleman-Programming/gentle-shell-gpui/issues/323)). The same principle applies to toolbars, footers, cards and overlays. A disabled action may remain visible when its operation is not available.
+The file viewer is a concrete case: Save, Open externally and Close take precedence over change counts, language chips, the path prefix and the mode selector ([#323](https://github.com/Bizasbot/Gpui-Shell/issues/323)). The same principle applies to toolbars, footers, cards and overlays. A disabled action may remain visible when its operation is not available.
 
 ### Workspace space budget and breakpoints
 

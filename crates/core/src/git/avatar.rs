@@ -109,10 +109,10 @@ mod tests {
     fn github_remotes_in_every_form() {
         let want = Some(("Gentleman-Programming".into(), "gentle-shell-gpui".into()));
         for remote in [
-            "https://github.com/Gentleman-Programming/gentle-shell-gpui.git",
-            "https://github.com/Gentleman-Programming/gentle-shell-gpui/",
-            "git@github.com:Gentleman-Programming/gentle-shell-gpui.git",
-            "ssh://git@github.com/Gentleman-Programming/gentle-shell-gpui",
+            "https://github.com/Bizasbot/Gpui-Shell.git",
+            "https://github.com/Bizasbot/Gpui-Shell/",
+            "git@github.com:Bizasbot/Gpui-Shell.git",
+            "ssh://git@github.com/Bizasbot/Gpui-Shell",
         ] {
             assert_eq!(github_repo(remote), want, "{remote}");
         }
