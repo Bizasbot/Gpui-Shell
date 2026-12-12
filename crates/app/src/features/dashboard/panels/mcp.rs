@@ -414,7 +414,7 @@ fn pip_color(pip: Pip) -> Hsla {
 fn head_elements(view: &HeadView, handle: WeakEntity<DashboardDock>) -> Vec<AnyElement> {
     let mut pieces = vec![
         rail_card::dot(tone_color(view.dot)),
-        rail_card::text(view.text.clone()),
+        rail_card::colored(view.text.clone(), ui::fg()),
     ];
     if let Some(pips) = &view.pips {
         pieces.push(
@@ -422,7 +422,11 @@ fn head_elements(view: &HeadView, handle: WeakEntity<DashboardDock>) -> Vec<AnyE
                 .flex_shrink_0()
                 .gap(px(3.))
                 .children(pips.iter().take(MAX_PIPS).map(|pip| {
-                    let dot = div().size(px(6.)).rounded_full().bg(pip_color(*pip));
+                    let dot = div()
+                        .flex_shrink_0()
+                        .size(px(6.))
+                        .rounded_full()
+                        .bg(pip_color(*pip));
                     if *pip == Pip::Connecting {
                         ui::pulse(dot).into_any_element()
                     } else {
@@ -501,7 +505,8 @@ fn server_row(
         probe.map_or(ui::faint(), |p| health_color(p.health))
     };
     let dot = div()
-        .flex_shrink_0()
+                .min_w_0()
+                .overflow_hidden()
         .size(px(6.))
         .rounded_full()
         .bg(dot_color);
