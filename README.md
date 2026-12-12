@@ -43,6 +43,10 @@
   <img src="docs/assets/brand/terminal-divider.svg" width="480" alt="">
 </p>
 
+## Install (Bizasbot/Gpui-Shell)
+
+Windows: download the installer from the [latest release](https://github.com/Bizasbot/Gpui-Shell/releases/latest) and run it. Step by step, checksums and building from source: [INSTALL.md](INSTALL.md).
+
 ## Support the project
 
 <div align="center">
