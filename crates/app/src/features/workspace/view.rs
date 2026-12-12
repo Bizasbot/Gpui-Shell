@@ -151,11 +151,30 @@ impl Workspace {
         )
     }
 
+    /// The title bar's +: a menu of the tabs to open (agent, terminal, canvas
+    /// and tower), the same with horizontal and vertical tabs.
+    pub(super) fn new_tab_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let weak = cx.entity().downgrade();
+        div()
+            .flex_none()
+            .ml(px(2.))
+            .occlude()
+            .debug_selector(|| "new-tab-slot".into())
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            .child(
+                title_button("new-tab", IconName::Plus)
+                    .dropdown_menu(move |menu, window, _| new_tab_menu(menu, weak.clone(), window))
+                    .on_open_change(|open, window, cx| {
+                        crate::features::browser::popover_open("new-tab", *open, window, cx)
+                    }),
+            )
+    }
+
     pub(super) fn render_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let (tabs, shown) = self
             .space()
             .map_or((&[][..], 0), |space| (&space.tabs[..], space.active));
-        let weak = cx.entity().downgrade();
         h_flex()
             .id("horizontal-tab-strip")
             .gap(px(2.))
@@ -360,23 +379,7 @@ impl Workspace {
                 // keep their place in a narrow window.
                 ui::appear(("tab-in", tab.id), div().flex().min_w_0().child(item))
             }))
-            .child(
-                div()
-                    .flex_none()
-                    .ml(px(2.))
-                    .occlude()
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                    .child(
-                        title_button("new-tab", IconName::Plus)
-                            .dropdown_menu(move |menu, window, _| {
-                                new_tab_menu(menu, weak.clone(), window)
-                            })
-                            .on_open_change(|open, window, cx| {
-                                crate::features::browser::popover_open("new-tab", *open, window, cx)
-                            }),
-                    ),
-            )
+            .child(self.new_tab_button(cx))
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -1069,14 +1072,11 @@ mod tests {
 
     use super::super::{DevicePanel, Music, Notices, PaneFactories, Space, TabLayout, Workspace};
 
-    /// The workspace's own root focus handle keeps the window-level
-    /// shortcuts (⌘T / ⌘⇧T / ⌘O) reachable when there is no pane to own the
-    /// keyboard. Before the fix, an empty workspace renders only a button and
-    /// a message, nothing registers a focusable element, and the window has
-    /// no focused element, so the dispatch path starts at the actionless
-    /// root and none of those bindings reaches the workspace's listeners.
-    #[gpui::test]
-    fn empty_workspace_shortcuts_reach_the_root_focus_handle(cx: &mut TestAppContext) {
+    /// An empty workspace in a test window, with every global its render reads.
+    fn open_workspace(
+        cx: &mut TestAppContext,
+        layout: TabLayout,
+    ) -> (gpui_kit::AnyWindowHandle, gpui_kit::Entity<Workspace>) {
         cx.update(gpui_kit::init);
         cx.update(|cx| {
             // Register every global the workspace render reads, with the
@@ -1114,10 +1114,11 @@ mod tests {
                             let mut profiles =
                                 crate::features::workspaces::LayoutProfiles::default();
                             profiles.current_mut().sidebar_visible = false;
+                            profiles.current_mut().tab_layout = layout;
                             profiles
                         },
                         sidebar_visible: false,
-                        tab_layout: TabLayout::Horizontal,
+                        tab_layout: layout,
                         tabs_sidebar_motion: Default::default(),
                         files_sidebar_motion: Default::default(),
                         sidebar_compact: false,
@@ -1158,6 +1159,18 @@ mod tests {
                 })
             })
             .unwrap();
+        (window_handle, workspace)
+    }
+
+    /// The workspace's own root focus handle keeps the window-level
+    /// shortcuts (⌘T / ⌘⇧T / ⌘O) reachable when there is no pane to own the
+    /// keyboard. Before the fix, an empty workspace renders only a button and
+    /// a message, nothing registers a focusable element, and the window has
+    /// no focused element, so the dispatch path starts at the actionless
+    /// root and none of those bindings reaches the workspace's listeners.
+    #[gpui::test]
+    fn empty_workspace_shortcuts_reach_the_root_focus_handle(cx: &mut TestAppContext) {
+        let (window_handle, workspace) = open_workspace(cx, TabLayout::Horizontal);
         let mut cx = gpui_kit::VisualTestContext::from_window(window_handle, cx);
         cx.run_until_parked();
         // Draw the empty workspace A so the rendered dispatch tree is current.
@@ -1190,5 +1203,38 @@ mod tests {
             assert!(window.is_action_available_in(&super::super::NewTerminalTab, &focus));
             assert!(window.is_action_available_in(&super::super::OpenExplorer, &focus));
         });
+    }
+
+    /// Click the title bar's + and report whether its menu opened.
+    fn plus_opens_menu(cx: &mut TestAppContext, layout: TabLayout) -> bool {
+        let (window_handle, _workspace) = open_workspace(cx, layout);
+        let mut cx = gpui_kit::VisualTestContext::from_window(window_handle, cx);
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+        });
+        cx.update(|_, cx| assert!(!crate::features::browser::popovers_open(cx)));
+        let slot = cx
+            .debug_bounds("new-tab-slot")
+            .expect("the title bar draws the + button");
+        cx.simulate_click(slot.center(), gpui_kit::Modifiers::none());
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+        });
+        cx.update(|_, cx| crate::features::browser::popovers_open(cx))
+    }
+
+    /// A click on the title bar's + opens the new-tab menu with horizontal tabs.
+    #[gpui::test]
+    fn the_new_tab_button_opens_its_menu(cx: &mut TestAppContext) {
+        assert!(plus_opens_menu(cx, TabLayout::Horizontal));
+    }
+
+    /// The same menu opens with vertical tabs, where the + used to open the
+    /// workspace switcher instead.
+    #[gpui::test]
+    fn the_new_tab_button_opens_its_menu_with_vertical_tabs(cx: &mut TestAppContext) {
+        assert!(plus_opens_menu(cx, TabLayout::Vertical));
     }
 }

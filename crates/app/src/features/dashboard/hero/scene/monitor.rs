@@ -40,7 +40,9 @@ pub fn paint(ctx: &Ctx, out: &mut Vec<AnyElement>) {
 fn glass(ctx: &Ctx) -> AnyElement {
     let m = &ctx.pose.monitor;
     let screen = &ctx.act.screen;
-    let mut g = GLASS
+    // Placed on the stage: the glass's own frame would put it at the origin
+    // of whatever holds it and stretch it over the whole banner.
+    let mut g = STAGE
         .at(GLASS.x, GLASS.y, GLASS.w, GLASS.h)
         .overflow_hidden()
         .rounded(px(3.));

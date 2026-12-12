@@ -139,4 +139,15 @@ mod tests {
         let (a, b) = (at(0.3, 0.3, &rest), at(0.3, 0.9, &rest));
         assert_eq!(a.keys, b.keys, "nobody types while resting");
     }
+
+    #[test]
+    fn an_idle_banner_keeps_every_prop_moving() {
+        let rest = Effects::STILL;
+        let (a, b) = (at(0.3, 0., &rest), at(2.1, 0., &rest));
+        assert_ne!(a.alan, b.alan, "Alan breathes and sways");
+        assert_ne!(a.rose, b.rose, "the rose pulses");
+        assert_ne!(a.elephant, b.elephant, "the elephant flaps its ears");
+        assert_ne!(a.monitor, b.monitor, "the monitor's caret blinks");
+        assert_ne!(a.sky, b.sky, "the glow drifts");
+    }
 }

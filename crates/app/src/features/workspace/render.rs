@@ -257,7 +257,8 @@ impl Render for Workspace {
             cx,
         );
         self.sync_dashboard_dock(
-            self.sidebar_dashboard_active && (files_sidebar.is_some() || floating_sidebar.is_some()),
+            self.sidebar_dashboard_active
+                && (files_sidebar.is_some() || floating_sidebar.is_some()),
             cx,
         );
         let overlay_width = self.files_sidebar_width.min(floating_width);
@@ -485,13 +486,7 @@ impl Render for Workspace {
                                     .children(self.render_workspace_chip(cx))
                                     // New tabs sit at the sidebar's foot (Agent,
                                     // Terminal) and on each rail workspace's +.
-                                    .when(vertical_tabs, |row| {
-                                        row.child(Self::new_workspace_button(
-                                            "title-new-workspace",
-                                            IconName::Plus,
-                                            cx,
-                                        ))
-                                    })
+                                    .when(vertical_tabs, |row| row.child(self.new_tab_button(cx)))
                                     .when(horizontal_tabs, |row| {
                                         row.child(
                                             div()
