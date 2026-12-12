@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn github_remotes_in_every_form() {
-        let want = Some(("Gentleman-Programming".into(), "gentle-shell-gpui".into()));
+        let want = Some(("Bizasbot".into(), "Gpui-Shell".into()));
         for remote in [
             "https://github.com/Bizasbot/Gpui-Shell.git",
             "https://github.com/Bizasbot/Gpui-Shell/",
