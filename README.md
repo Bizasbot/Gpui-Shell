@@ -9,17 +9,17 @@
 <p align="center"><strong>Gentle Shell in a native window: your agents, terminals, files and previews in one desktop app.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/Gentleman-Programming/gentle-shell-gpui/releases/latest"><img src="https://img.shields.io/github/v/release/Gentleman-Programming/gentle-shell-gpui?style=for-the-badge&labelColor=1A1218&color=F095C8" alt="Latest release"></a>
-  <a href="https://github.com/Gentleman-Programming/gentle-shell-gpui/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Gentleman-Programming/gentle-shell-gpui/ci.yml?branch=main&style=for-the-badge&labelColor=1A1218&label=CI" alt="CI"></a>
+  <a href="https://github.com/Bizasbot/Gpui-Shell/releases/latest"><img src="https://img.shields.io/github/v/release/Bizasbot/Gpui-Shell?style=for-the-badge&labelColor=1A1218&color=F095C8" alt="Latest release"></a>
+  <a href="https://github.com/Bizasbot/Gpui-Shell/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Bizasbot/Gpui-Shell/ci.yml?branch=main&style=for-the-badge&labelColor=1A1218&label=CI" alt="CI"></a>
   <a href="#get-started"><img src="https://img.shields.io/badge/macOS%20·%20Windows%20·%20Linux-F095C8?style=for-the-badge&labelColor=1A1218" alt="macOS, Windows and Linux"></a>
   <img src="https://img.shields.io/badge/license-MIT-F095C8?style=for-the-badge&labelColor=1A1218" alt="MIT license">
-  <a href="https://github.com/Gentleman-Programming/gentle-shell-gpui/stargazers"><img src="https://img.shields.io/github/stars/Gentleman-Programming/gentle-shell-gpui?style=for-the-badge&labelColor=1A1218&color=F095C8" alt="GitHub stars"></a>
-  <a href="https://github.com/Gentleman-Programming/gentle-shell-gpui"><img src="https://img.shields.io/github/last-commit/Gentleman-Programming/gentle-shell-gpui?style=for-the-badge&labelColor=1A1218&color=D7A0B8" alt="Last commit"></a>
+  <a href="https://github.com/Bizasbot/Gpui-Shell/stargazers"><img src="https://img.shields.io/github/stars/Bizasbot/Gpui-Shell?style=for-the-badge&labelColor=1A1218&color=F095C8" alt="GitHub stars"></a>
+  <a href="https://github.com/Bizasbot/Gpui-Shell"><img src="https://img.shields.io/github/last-commit/Bizasbot/Gpui-Shell?style=for-the-badge&labelColor=1A1218&color=D7A0B8" alt="Last commit"></a>
 </p>
 
 <p align="center">
   <strong>
-    <a href="https://github.com/Gentleman-Programming/gentle-shell-gpui/releases/latest">Download</a>
+    <a href="https://github.com/Bizasbot/Gpui-Shell/releases/latest">Download</a>
     &nbsp;·&nbsp;
     <a href="#get-started">Quickstart</a>
     &nbsp;·&nbsp;
@@ -47,18 +47,20 @@
 
 Windows: download the installer from the [latest release](https://github.com/Bizasbot/Gpui-Shell/releases/latest) and run it. Step by step, checksums and building from source: [INSTALL.md](INSTALL.md).
 
-## Support the project
+## Star the project
 
 <div align="center">
 
-<a href="https://github.com/sponsors/Gentleman-Programming"><img width="100%" src="docs/assets/brand/sponsor-banner.svg" alt="Free forever, independent by choice. No investors, no paywalls: Gentle AI, Engram and Gentle Shell are funded by the people who use them. Sponsor on GitHub, monthly or one-time."></a>
-
 <p>
-No investors and no paywalls: the Gentleman Programming tools are funded by the people who use them.<br/>
-Donations through <a href="https://github.com/sponsors/Gentleman-Programming"><strong>GitHub Sponsors</strong></a> go straight into maintenance and new features.
+<a href="https://github.com/Bizasbot/Gpui-Shell"><img src="https://img.shields.io/github/stars/Bizasbot/Gpui-Shell?style=for-the-badge&labelColor=1A1218&color=F095C8&logo=github&label=Star%20this%20repo" alt="Star Bizasbot/Gpui-Shell on GitHub"></a>
 </p>
 
-<p>Can't donate? A ⭐, a bug report or a pull request helps too.</p>
+<p>
+<strong>If Gpui-Shell made your agents easier to lead, give this repository a ⭐.</strong><br/>
+<a href="https://github.com/Bizasbot/Gpui-Shell"><strong>Star Bizasbot/Gpui-Shell on GitHub</strong></a> helps other people find it.
+</p>
+
+<p>A bug report or a pull request helps too.</p>
 
 </div>
 
@@ -761,7 +763,7 @@ On first launch, or whenever something required is missing, a setup screen check
 
 ### Easiest: download a release
 
-Download the asset for your system from [Releases](https://github.com/Gentleman-Programming/gentle-shell-gpui/releases) (names under [Packages and releases](#packages-and-releases)).
+Download the asset for your system from [Releases](https://github.com/Bizasbot/Gpui-Shell/releases) (names under [Packages and releases](#packages-and-releases)).
 
 - **macOS:** open `gentle-shell-gpui-<version>-macos-aarch64.dmg` (Apple silicon) or `…-macos-x86_64.dmg` (Intel) and drag **Gentle Shell** onto **Applications**. The app is ad-hoc signed, not notarized, so the first launch is blocked: right-click the app → **Open** → **Open**, or allow it in System Settings → Privacy & Security → **Open Anyway**. From a terminal, `xattr -dr com.apple.quarantine /Applications/"Gentle Shell.app"` does the same. Later versions install from inside the app ([Updating the app](#updating-the-app)).
 - **Windows:** run `gentle-shell-gpui-<version>-windows-x86_64-setup.exe`. It installs for your user only (no admin rights) into `%LOCALAPPDATA%\Programs\Gentle Shell`, adds Gentle Shell to the Start menu (and the desktop if you tick it) and to Apps → Installed apps for uninstalling, and puts the `gsd` command on your user PATH; installing a newer setup over it upgrades in place. SmartScreen may warn about an unknown publisher: **More info** → **Run anyway**. The `…-windows-x86_64.zip` holds the bare exe (the in-app updater uses it). Windows release builds link the MSVC C runtime statically, so the installer, portable executable and in-app updates do not need a separate Visual C++ Redistributable. The in-app browser uses the Microsoft Edge WebView2 Runtime, which Windows 11 and updated Windows 10 already have.
@@ -773,7 +775,7 @@ Download the asset for your system from [Releases](https://github.com/Gentleman-
 2. Build and run:
 
    ```bash
-   git clone https://github.com/Gentleman-Programming/gentle-shell-gpui.git
+   git clone https://github.com/Bizasbot/Gpui-Shell.git
    cd gentle-shell-gpui
    cargo run --release -- .
    ```
@@ -922,22 +924,22 @@ Assets: `gentle-shell-gpui-<v>-macos-aarch64.dmg` / `.zip` and `…-macos-x86_64
 Built in public. Bring a real workflow, a bug report, or a small improvement that makes the next person's work clearer. Before you take an issue or open a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md): how to claim an issue, when a PR is ready for review, and what each state means.
 
 <p align="center">
-  <a href="https://github.com/Gentleman-Programming/gentle-shell-gpui/issues"><img src="https://img.shields.io/badge/Issues-join%20the%20conversation-F095C8?style=for-the-badge&labelColor=1A1218" alt="GitHub issues"></a>
-  <a href="https://github.com/Gentleman-Programming/gentle-shell-gpui/graphs/contributors"><img src="https://img.shields.io/badge/Contributors-thank%20you-D7A0B8?style=for-the-badge&labelColor=1A1218" alt="Contributors"></a>
+  <a href="https://github.com/Bizasbot/Gpui-Shell/issues"><img src="https://img.shields.io/badge/Issues-join%20the%20conversation-F095C8?style=for-the-badge&labelColor=1A1218" alt="GitHub issues"></a>
+  <a href="https://github.com/Bizasbot/Gpui-Shell/graphs/contributors"><img src="https://img.shields.io/badge/Contributors-thank%20you-D7A0B8?style=for-the-badge&labelColor=1A1218" alt="Contributors"></a>
   <a href="https://discord.com/invite/gentleman-programming-769863833996754944"><img src="https://img.shields.io/badge/Discord-Gentleman%20Programming-F095C8?style=for-the-badge&labelColor=1A1218" alt="Gentleman Programming Discord"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Gentleman-Programming/gentle-shell-gpui/graphs/contributors"><img src="https://contrib.rocks/image?repo=Gentleman-Programming/gentle-shell-gpui" alt="gentle-shell-gpui contributors"></a>
+  <a href="https://github.com/Bizasbot/Gpui-Shell/graphs/contributors"><img src="https://contrib.rocks/image?repo=Bizasbot/Gpui-Shell" alt="gentle-shell-gpui contributors"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Gentleman-Programming/gentle-shell-gpui/stargazers"><strong>★ Star gentle-shell-gpui on GitHub</strong></a>
+  <a href="https://github.com/Bizasbot/Gpui-Shell/stargazers"><strong>★ Star gentle-shell-gpui on GitHub</strong></a>
 </p>
 
 Everyone who has committed to this repository is credited in [CREDITS.md](CREDITS.md), generated from the git history by `scripts/credits.sh`; the app shows it in Configuration › About.
 
-- Open an [issue](https://github.com/Gentleman-Programming/gentle-shell-gpui/issues) with what's needed to reproduce or understand the idea.
+- Open an [issue](https://github.com/Bizasbot/Gpui-Shell/issues) with what's needed to reproduce or understand the idea.
 - Before a pull request, read [`docs/development.md`](docs/development.md) and [`AGENTS.md`](AGENTS.md).
 - Follow [Gentleman Programming](https://github.com/Gentleman-Programming) for the wider ecosystem: [Gentle Shell](https://github.com/Gentleman-Programming/gentle-shell), Gentle AI and Engram.
 
