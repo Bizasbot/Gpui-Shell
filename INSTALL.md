@@ -13,13 +13,13 @@ Si SmartScreen avisa porque el instalador no está firmado: *Más información �
 
 ### Verify the download / Verificar la descarga (optional)
 
-Each release ships a `SHA256SUMS.txt`:
+Each release ships a `SHA256SUMS`:
 
 ```powershell
 Get-FileHash .\gentle-shell-gpui-*-setup.exe -Algorithm SHA256
 ```
 
-Compare the hash with the one in `SHA256SUMS.txt`.
+Compare the hash with the one in `SHA256SUMS`.
 
 ## Build from source / Compilar desde el código (experts)
 
